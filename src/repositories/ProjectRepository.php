@@ -31,6 +31,11 @@ final class ProjectRepository
         return $row === false ? null : $this->mapRowToProject($row);
     }
 
+    public function countActive(): int
+    {
+        return (int) $this->database->query("SELECT count(*) FROM projects WHERE status = 'active'")->fetchColumn();
+    }
+
     public function save(Project $project): void
     {
         if ($project->getId() !== null) {

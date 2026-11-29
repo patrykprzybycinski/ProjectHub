@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/AppController.php';
 require_once dirname(__DIR__) . '/repositories/ProjectRepository.php';
+require_once dirname(__DIR__) . '/repositories/TaskRepository.php';
 
 final class ProjectController extends AppController
 {
-    public function __construct(private ProjectRepository $projects)
-    {
+    public function __construct(
+        private ProjectRepository $projects,
+        private TaskRepository $tasks,
+    ) {
     }
 
     public function index(): void
@@ -31,6 +34,7 @@ final class ProjectController extends AppController
             'pageTitle' => $project->getTitle(),
             'workspaceSection' => '/projects',
             'project' => $project,
+            'tasks' => $this->tasks->findAll($id),
         ]);
     }
 

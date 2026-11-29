@@ -6,8 +6,10 @@ final class Routing
 {
     private array $routes = [];
 
-    public function __construct(private ?Closure $controllerFactory = null)
-    {
+    public function __construct(
+        private ?Closure $controllerFactory = null,
+        private ?Closure $authorize = null,
+    ) {
     }
 
     public function get(string $path, string $controller, string $action): void
@@ -83,6 +85,9 @@ final class Routing
             );
 
             $controllerClass = $route['controller'];
+            if ($this->authorize !== null && !($this->authorize)($controllerClass)) {
+                return true;
+            }
             $controller = $this->controllerFactory !== null
                 ? ($this->controllerFactory)($controllerClass, $route['action'])
                 : new $controllerClass();

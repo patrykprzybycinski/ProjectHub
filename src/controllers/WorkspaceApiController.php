@@ -3,13 +3,15 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/AppController.php';
-require_once dirname(__DIR__) . '/WorkspaceData.php';
 require_once dirname(__DIR__) . '/repositories/ProjectRepository.php';
+require_once dirname(__DIR__) . '/repositories/TaskRepository.php';
 
 final class WorkspaceApiController extends AppController
 {
-    public function __construct(private Closure $getProjectRepository)
-    {
+    public function __construct(
+        private Closure $getProjectRepository,
+        private Closure $getTaskRepository,
+    ) {
     }
 
     public function projects(): void
@@ -19,20 +21,20 @@ final class WorkspaceApiController extends AppController
 
     public function tasks(): void
     {
-        $this->respond(WorkspaceData::TASKS);
+        $this->respond($this->taskData());
     }
 
     public function searchProjects(): void
     {
-        $this->search($this->projectData(), 'name');
+        $this->search($this->projectData(...), 'name');
     }
 
     public function searchTasks(): void
     {
-        $this->search(WorkspaceData::TASKS, 'title');
+        $this->search($this->taskData(...), 'title');
     }
 
-    private function search(array $items, string $field): void
+    private function search(Closure $getItems, string $field): void
     {
         $body = file_get_contents('php://input');
         $payload = json_decode($body === false ? '' : $body);
@@ -44,7 +46,7 @@ final class WorkspaceApiController extends AppController
         }
 
         $pattern = '~' . preg_quote(trim($query), '~') . '~iu';
-        $matches = array_filter($items, static fn (array $item): bool => preg_match($pattern, $item[$field]) === 1);
+        $matches = array_filter($getItems(), static fn (array $item): bool => preg_match($pattern, $item[$field]) === 1);
         $this->respond(array_values($matches));
     }
 
@@ -70,5 +72,19 @@ final class WorkspaceApiController extends AppController
             'createdAt' => $project->getCreatedAt()?->format(DATE_ATOM),
             'updatedAt' => $project->getUpdatedAt()?->format(DATE_ATOM),
         ], $repository->findAll());
+    }
+
+    private function taskData(): array
+    {
+        return array_map(static fn (Task $task): array => [
+            'id' => $task->id,
+            'title' => $task->title,
+            'status' => $task->getStatusLabel(),
+            'state' => $task->status,
+            'date' => $task->dueDate?->format('d.m.Y') ?? 'Brak terminu',
+            'dueDate' => $task->dueDate?->format('Y-m-d'),
+            'projectId' => $task->projectId,
+            'projectTitle' => $task->projectTitle,
+        ], ($this->getTaskRepository)()->findAll());
     }
 }

@@ -13,6 +13,7 @@ require_once dirname(__DIR__) . '/src/Database.php';
 
 session_start([
     'cookie_httponly' => true,
+    'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
     'cookie_samesite' => 'Lax',
     'use_strict_mode' => true,
 ]);
@@ -27,19 +28,50 @@ $projectRepository = null;
 $getProjectRepository = static function () use (&$projectRepository, $getDatabase): ProjectRepository {
     return $projectRepository ??= new ProjectRepository($getDatabase());
 };
+$taskRepository = null;
+$getTaskRepository = static function () use (&$taskRepository, $getDatabase): TaskRepository {
+    return $taskRepository ??= new TaskRepository($getDatabase());
+};
 $userRepository = null;
 $getUserRepository = static function () use (&$userRepository, $getDatabase): UserRepository {
     return $userRepository ??= new UserRepository($getDatabase());
 };
 
-$routing = new Routing(static function (string $class) use ($getProjectRepository, $getUserRepository): AppController {
+$controllerFactory = static function (string $class) use ($getProjectRepository, $getTaskRepository, $getUserRepository): AppController {
     return match ($class) {
         AuthController::class => new AuthController($getUserRepository),
-        ProjectController::class => new ProjectController($getProjectRepository()),
-        WorkspaceApiController::class => new WorkspaceApiController($getProjectRepository),
+        ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
+        TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository()),
+        DashboardController::class => new DashboardController($getProjectRepository, $getTaskRepository),
+        WorkspaceApiController::class => new WorkspaceApiController($getProjectRepository, $getTaskRepository),
         default => new $class(),
     };
-});
+};
+
+$authorize = static function (string $class) use ($getUserRepository): bool {
+    header('Cache-Control: no-store');
+    if (in_array($class, [AuthController::class, DefaultController::class], true)) {
+        return true;
+    }
+
+    $userId = $_SESSION['user_id'] ?? null;
+    $stamp = $_SESSION['auth_stamp'] ?? null;
+    if (is_int($userId) && is_string($stamp) && $getUserRepository()->matchesSession($userId, $stamp)) {
+        return true;
+    }
+
+    unset($_SESSION['user_id'], $_SESSION['auth_stamp']);
+    if ($class === WorkspaceApiController::class) {
+        http_response_code(401);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode(['error' => 'Zaloguj się, aby skorzystać z API.'], JSON_UNESCAPED_UNICODE);
+    } else {
+        header('Location: /login', true, 303);
+    }
+    return false;
+};
+
+$routing = new Routing($controllerFactory, $authorize);
 
 // TU BĘDZIEMY DEFINIOWAĆ WSZYSTKIE TRASY WYSTĘPUJĄCE W NASZYM PROJEKCIE
 $routing->get('/projects', ProjectController::class, 'index');
@@ -54,10 +86,17 @@ $routing->get('/login', AuthController::class, 'showLogin');
 $routing->post('/login', AuthController::class, 'login');
 $routing->get('/register', AuthController::class, 'showRegister');
 $routing->post('/register', AuthController::class, 'register');
+$routing->post('/logout', AuthController::class, 'logout');
+$routing->get('/forgot-password', AuthController::class, 'showForgotPassword');
+$routing->post('/forgot-password', AuthController::class, 'sendResetLink');
+$routing->get('/reset-password', AuthController::class, 'showResetPassword');
+$routing->post('/reset-password', AuthController::class, 'resetPassword');
 $routing->get('/dashboard', DashboardController::class, 'index');
 $routing->get('/tasks', TaskController::class, 'index');
 $routing->get('/tasks/new', TaskController::class, 'create');
 $routing->post('/tasks', TaskController::class, 'store');
+$routing->get('/tasks/{id}/edit', TaskController::class, 'edit');
+$routing->post('/tasks/{id}/update', TaskController::class, 'update');
 $routing->get('/time', DashboardController::class, 'time');
 
 $routing->get('/api/projects', WorkspaceApiController::class, 'projects');

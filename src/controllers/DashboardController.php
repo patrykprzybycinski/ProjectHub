@@ -7,11 +7,19 @@ require_once __DIR__ . '/AppController.php';
 
 final class DashboardController extends AppController
 {
+    public function __construct(
+        private Closure $getProjectRepository,
+        private Closure $getTaskRepository,
+    ) {
+    }
+
     public function index(): void
     {
         $this->render('dashboard', [
             'pageTitle' => 'Panel główny',
             'workspaceSection' => '/dashboard',
+            'activeProjects' => ($this->getProjectRepository)()->countActive(),
+            'activeTasks' => ($this->getTaskRepository)()->countActive(),
         ]);
     }
 

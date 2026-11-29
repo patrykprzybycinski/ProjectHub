@@ -1,16 +1,15 @@
 <main class="workspace-main workspace-main--narrow">
     <header class="workspace-heading">
-        <div>
-            <h1>Moje zadania</h1>
-            <p class="workspace-description">Statusy, projekty i terminy zadań.</p>
-        </div>
-        <a class="workspace-action" href="/tasks/new"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg> Nowe zadanie</a>
+        <h1>Moje zadania</h1>
     </header>
 
     <section aria-labelledby="task-list" data-task-list>
-        <div class="workspace-heading workspace-heading--compact">
+        <div class="workspace-task-overview">
             <h2 id="task-list">Lista zadań</h2>
-            <span class="workspace-badge workspace-badge--active"><?= $completedCount ?> z <?= count($tasks) ?> ukończonych</span>
+            <span class="workspace-meta"><strong><?= $completedCount ?> z <?= count($tasks) ?></strong> ukończonych</span>
+            <?php if ($nextDueDate !== null): ?>
+                <span class="workspace-meta">Najbliższy termin <time datetime="<?= $nextDueDate->format('Y-m-d') ?>"><?= $nextDueDate->format('d.m.Y') ?></time></span>
+            <?php endif; ?>
         </div>
         <?php if ($tasks !== []): ?>
             <div class="workspace-filter-bar" data-task-filters hidden>
@@ -28,20 +27,4 @@
         <p class="workspace-card workspace-empty" data-task-empty hidden>Brak zadań o wybranym statusie.</p>
     </section>
 
-    <?php if ($tasks !== []): ?>
-        <dl class="workspace-stats workspace-stats--compact workspace-section">
-            <div class="workspace-card workspace-stat">
-                <dt>Otwarte zadania</dt>
-                <dd><strong><?= count($tasks) - $completedCount ?></strong></dd>
-            </div>
-            <div class="workspace-card workspace-stat">
-                <dt>Najbliższy termin otwartego zadania</dt>
-                <dd><strong><?= $nextDueDate?->format('d.m.Y') ?? 'Brak' ?></strong></dd>
-            </div>
-            <div class="workspace-card workspace-stat">
-                <dt>Ukończone zadania</dt>
-                <dd><strong><?= (int) round(100 * $completedCount / count($tasks)) ?>%</strong></dd>
-            </div>
-        </dl>
-    <?php endif; ?>
 </main>

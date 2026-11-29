@@ -17,6 +17,9 @@ final readonly class Task
         public string $title,
         public string $status,
         public ?DateTimeImmutable $dueDate,
+        public ?int $stage = null,
+        public ?int $assigneeId = null,
+        public ?string $assigneeEmail = null,
     ) {
     }
 

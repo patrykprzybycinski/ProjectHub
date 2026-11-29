@@ -7,22 +7,28 @@ require_once dirname(__DIR__) . '/models/Task.php';
 final class TaskRepository
 {
     private const SELECT_TASKS = 'SELECT tasks.id, tasks.project_id, tasks.title, tasks.status, tasks.due_date,
+                                        tasks.stage, tasks.assignee_id, users.email AS assignee_email,
                                         projects.title AS project_title
                                  FROM tasks
-                                 LEFT JOIN projects ON projects.id = tasks.project_id';
+                                 LEFT JOIN projects ON projects.id = tasks.project_id
+                                 LEFT JOIN users ON users.id = tasks.assignee_id';
 
     public function __construct(private PDO $database)
     {
     }
 
     /** @return list<Task> */
-    public function findAll(?int $projectId = null): array
+    public function findAll(?int $projectId = null, ?int $stage = null): array
     {
         $sql = self::SELECT_TASKS;
         $parameters = [];
         if ($projectId !== null) {
             $sql .= ' WHERE tasks.project_id = :project_id';
             $parameters['project_id'] = $projectId;
+            if ($stage !== null) {
+                $sql .= ' AND tasks.stage = :stage';
+                $parameters['stage'] = $stage;
+            }
         }
         $sql .= " ORDER BY (tasks.status = 'done'), tasks.due_date NULLS LAST, tasks.id DESC";
         $statement = $this->database->prepare($sql);
@@ -39,17 +45,20 @@ final class TaskRepository
         return $row === false ? null : $this->mapRow($row);
     }
 
-    public function create(string $title, string $status, ?int $projectId, ?string $dueDate): void
-    {
+    public function create(
+        string $title, string $status, ?int $projectId, ?string $dueDate, ?int $stage = null, ?int $assigneeId = null,
+    ): void {
         $statement = $this->database->prepare(
-            'INSERT INTO tasks (title, status, project_id, due_date)
-             VALUES (:title, :status, :project_id, :due_date)',
+            'INSERT INTO tasks (title, status, project_id, due_date, stage, assignee_id)
+             VALUES (:title, :status, :project_id, :due_date, :stage, :assignee_id)',
         );
         $statement->execute([
             'title' => $title,
             'status' => $status,
             'project_id' => $projectId,
             'due_date' => $dueDate,
+            'stage' => $projectId === null ? null : ($stage ?? 1),
+            'assignee_id' => $assigneeId,
         ]);
     }
 
@@ -58,10 +67,22 @@ final class TaskRepository
         return (int) $this->database->query("SELECT count(*) FROM tasks WHERE status = 'active'")->fetchColumn();
     }
 
-    public function update(int $id, string $title, string $status, ?int $projectId, ?string $dueDate): bool
+    /** @return list<Task> */
+    public function findUpcoming(): array
     {
+        $statement = $this->database->query(
+            self::SELECT_TASKS . " WHERE tasks.status <> 'done' AND tasks.due_date >= CURRENT_DATE
+             ORDER BY tasks.due_date, tasks.id LIMIT 4",
+        );
+        return array_map($this->mapRow(...), $statement->fetchAll());
+    }
+
+    public function update(
+        int $id, string $title, string $status, ?int $projectId, ?string $dueDate, ?int $stage = null, ?int $assigneeId = null,
+    ): bool {
         $statement = $this->database->prepare(
-            'UPDATE tasks SET title = :title, status = :status, project_id = :project_id, due_date = :due_date
+            'UPDATE tasks SET title = :title, status = :status, project_id = :project_id, due_date = :due_date,
+                 stage = :stage, assignee_id = :assignee_id
              WHERE id = :id',
         );
         $statement->execute([
@@ -70,7 +91,18 @@ final class TaskRepository
             'status' => $status,
             'project_id' => $projectId,
             'due_date' => $dueDate,
+            'stage' => $projectId === null ? null : ($stage ?? 1),
+            'assignee_id' => $assigneeId,
         ]);
+        return $statement->rowCount() === 1;
+    }
+
+    public function moveOnBoard(int $projectId, int $stage, int $taskId, string $status): bool
+    {
+        $statement = $this->database->prepare(
+            'UPDATE tasks SET status = :status WHERE id = :id AND project_id = :project AND stage = :stage',
+        );
+        $statement->execute(['status' => $status, 'id' => $taskId, 'project' => $projectId, 'stage' => $stage]);
         return $statement->rowCount() === 1;
     }
 
@@ -83,6 +115,9 @@ final class TaskRepository
             $row['title'],
             $row['status'],
             $row['due_date'] === null ? null : new DateTimeImmutable($row['due_date']),
+            $row['stage'] === null ? null : (int) $row['stage'],
+            $row['assignee_id'] === null ? null : (int) $row['assignee_id'],
+            $row['assignee_email'],
         );
     }
 }

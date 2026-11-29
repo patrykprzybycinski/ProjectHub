@@ -1,32 +1,44 @@
-<?php
-$entries = [
-    ['fa-globe', 'Nowa strona WWW', 'Dzisiaj', '2 h 30 min'],
-    ['fa-mobile-screen', 'Aplikacja mobilna', 'Wczoraj', '1 h 15 min'],
-    ['fa-file-lines', 'System raportów', '20 maja', '3 h 45 min'],
-];
-?>
 <main class="workspace-main workspace-main--narrow">
     <header class="workspace-heading">
         <h1>Mój czas</h1>
-        <span class="workspace-badge workspace-badge--active">Przykładowa sesja</span>
+        <a class="workspace-action" href="/time/new">
+            <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg>
+            Zaloguj czas
+        </a>
     </header>
 
-    <section class="workspace-card workspace-session" aria-labelledby="active-session">
-        <h2 id="active-session">Aktywna sesja</h2>
-        <time class="workspace-timer" datetime="PT2H5M18S">02:05:18</time>
-        <p>Projekt: <strong>Design System &amp; Audyt UI</strong></p>
-    </section>
+    <dl class="workspace-stats workspace-time-stats" aria-label="Zalogowany czas">
+        <?php foreach (['today' => ['Dziś', 'clock'], 'week' => ['W tym tygodniu', 'checklist'], 'month' => ['W tym miesiącu', 'calendar']] as $key => [$label, $icon]): ?>
+            <div class="workspace-card workspace-stat">
+                <dt><?= $label ?> <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#<?= $icon ?>"/></svg></span></dt>
+                <dd><strong><?= TimeEntry::formatDuration($totals[$key]) ?></strong></dd>
+            </div>
+        <?php endforeach; ?>
+    </dl>
 
     <section class="workspace-section" aria-labelledby="time-entries">
-        <h2 id="time-entries">Ostatnie wpisy</h2>
-        <ul class="workspace-list workspace-list--cards">
-            <?php foreach ($entries as [$icon, $name, $date, $duration]): ?>
-                <li class="workspace-card workspace-row">
-                    <span class="workspace-icon"><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i></span>
-                    <div><strong><?= $name ?></strong><small><?= $date ?></small></div>
-                    <strong class="workspace-duration"><?= $duration ?></strong>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+        <div class="workspace-heading workspace-heading--compact">
+            <h2 id="time-entries">Moje wpisy</h2>
+            <?php if ($entries !== []): ?><span class="workspace-meta">Liczba wpisów: <?= count($entries) ?></span><?php endif; ?>
+        </div>
+        <?php if ($entries === []): ?>
+            <p class="workspace-card workspace-empty">Brak wpisów. Użyj przycisku „Zaloguj czas”, żeby dodać pierwszy.</p>
+        <?php else: ?>
+            <ul class="workspace-card workspace-list">
+                <?php foreach ($entries as $entry): ?>
+                    <li class="workspace-time-row">
+                        <div>
+                            <time class="workspace-meta" datetime="<?= $entry->workedOn ?>"><?= (new DateTimeImmutable($entry->workedOn))->format('d.m.Y') ?></time>
+                            <p class="workspace-time-description"><?= htmlspecialchars($entry->description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
+                        </div>
+                        <strong class="workspace-duration"><?= TimeEntry::formatDuration($entry->minutes) ?></strong>
+                        <div class="workspace-actions workspace-time-actions" role="group" aria-label="Opcje wpisu">
+                            <a class="workspace-action workspace-action--secondary" href="/time/<?= $entry->id ?>/edit">Edytuj</a>
+                            <a class="workspace-action workspace-action--danger" href="/time/<?= $entry->id ?>/delete">Usuń</a>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
     </section>
 </main>

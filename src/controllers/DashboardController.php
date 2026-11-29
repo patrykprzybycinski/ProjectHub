@@ -10,24 +10,20 @@ final class DashboardController extends AppController
     public function __construct(
         private Closure $getProjectRepository,
         private Closure $getTaskRepository,
+        private Closure $getTimeEntryRepository,
     ) {
     }
 
     public function index(): void
     {
+        $tasks = ($this->getTaskRepository)();
         $this->render('dashboard', [
             'pageTitle' => 'Panel główny',
             'workspaceSection' => '/dashboard',
             'activeProjects' => ($this->getProjectRepository)()->countActive(),
-            'activeTasks' => ($this->getTaskRepository)()->countActive(),
-        ]);
-    }
-
-    public function time(): void
-    {
-        $this->render('time', [
-            'pageTitle' => 'Mój czas',
-            'workspaceSection' => '/time',
+            'activeTasks' => $tasks->countActive(),
+            'upcomingTasks' => $tasks->findUpcoming(),
+            'weeklyMinutes' => ($this->getTimeEntryRepository)()->totals($_SESSION['user_id'], TimeEntry::today())['week'],
         ]);
     }
 

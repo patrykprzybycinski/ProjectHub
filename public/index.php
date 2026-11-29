@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/src/controllers/ProjectController.php';
 require_once dirname(__DIR__) . '/src/controllers/TaskController.php';
 require_once dirname(__DIR__) . '/src/controllers/WorkspaceApiController.php';
 require_once dirname(__DIR__) . '/src/controllers/DashboardController.php';
+require_once dirname(__DIR__) . '/src/controllers/TimeEntryController.php';
 require_once dirname(__DIR__) . '/Routing.php';
 require_once dirname(__DIR__) . '/src/Database.php';
 
@@ -32,17 +33,19 @@ $taskRepository = null;
 $getTaskRepository = static function () use (&$taskRepository, $getDatabase): TaskRepository {
     return $taskRepository ??= new TaskRepository($getDatabase());
 };
+$getTimeEntryRepository = static fn (): TimeEntryRepository => new TimeEntryRepository($getDatabase());
 $userRepository = null;
 $getUserRepository = static function () use (&$userRepository, $getDatabase): UserRepository {
     return $userRepository ??= new UserRepository($getDatabase());
 };
 
-$controllerFactory = static function (string $class) use ($getProjectRepository, $getTaskRepository, $getUserRepository): AppController {
+$controllerFactory = static function (string $class) use ($getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository): AppController {
     return match ($class) {
         AuthController::class => new AuthController($getUserRepository),
         ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
         TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository()),
-        DashboardController::class => new DashboardController($getProjectRepository, $getTaskRepository),
+        DashboardController::class => new DashboardController($getProjectRepository, $getTaskRepository, $getTimeEntryRepository),
+        TimeEntryController::class => new TimeEntryController($getTimeEntryRepository()),
         WorkspaceApiController::class => new WorkspaceApiController($getProjectRepository, $getTaskRepository),
         default => new $class(),
     };
@@ -78,6 +81,8 @@ $routing->get('/projects', ProjectController::class, 'index');
 $routing->get('/projects/new', ProjectController::class, 'create');
 $routing->post('/projects', ProjectController::class, 'store');
 $routing->get('/projects/{id}', ProjectController::class, 'show');
+$routing->get('/projects/{id}/stages/{stage}', ProjectController::class, 'board');
+$routing->post('/projects/{id}/stages/{stage}/tasks/{taskId}/move', ProjectController::class, 'moveTask');
 $routing->get('/projects/{id}/edit', ProjectController::class, 'edit');
 $routing->post('/projects/{id}/update', ProjectController::class, 'update');
 $routing->post('/projects/{id}/delete', ProjectController::class, 'delete');
@@ -97,7 +102,13 @@ $routing->get('/tasks/new', TaskController::class, 'create');
 $routing->post('/tasks', TaskController::class, 'store');
 $routing->get('/tasks/{id}/edit', TaskController::class, 'edit');
 $routing->post('/tasks/{id}/update', TaskController::class, 'update');
-$routing->get('/time', DashboardController::class, 'time');
+$routing->get('/time', TimeEntryController::class, 'index');
+$routing->get('/time/new', TimeEntryController::class, 'create');
+$routing->post('/time', TimeEntryController::class, 'store');
+$routing->get('/time/{id}/edit', TimeEntryController::class, 'edit');
+$routing->post('/time/{id}/update', TimeEntryController::class, 'update');
+$routing->get('/time/{id}/delete', TimeEntryController::class, 'confirmDelete');
+$routing->post('/time/{id}/delete', TimeEntryController::class, 'delete');
 
 $routing->get('/api/projects', WorkspaceApiController::class, 'projects');
 $routing->post('/api/projects/search', WorkspaceApiController::class, 'searchProjects');

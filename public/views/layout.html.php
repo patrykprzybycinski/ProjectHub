@@ -13,6 +13,9 @@
             let theme = systemTheme.matches ? 'dark' : 'light';
 
             try {
+                if (localStorage.getItem('workspace-sidebar') === 'collapsed') {
+                    document.documentElement.dataset.sidebar = 'collapsed';
+                }
                 const savedTheme = localStorage.getItem('theme');
                 if (savedTheme === 'light' || savedTheme === 'dark') {
                     theme = savedTheme;
@@ -28,6 +31,7 @@
     <?php if (isset($workspaceSection)): ?>
         <?php $workspaceCssVersion = substr(hash_file('sha256', dirname(__DIR__) . '/css/workspace.css'), 0, 12); ?>
         <link rel="stylesheet" href="/css/workspace.css?v=<?= $workspaceCssVersion ?>">
+        <script src="/js/workspace-sidebar.js" defer></script>
         <?php if ($workspaceSection === '/tasks'): ?>
             <script src="/js/task-filters.js" defer></script>
         <?php endif; ?>
@@ -50,18 +54,22 @@
         ?>
         <aside class="workspace-sidebar">
             <a class="workspace-skip" href="#workspace-content">Przejdź do treści</a>
-            <a class="workspace-brand" href="/dashboard">
+            <a class="workspace-brand" href="/dashboard" aria-label="ProjectHub" title="ProjectHub">
                 <span class="workspace-brand-icon"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#grid"/></svg></span>
-                ProjectHub
+                <span class="workspace-sidebar-label">ProjectHub</span>
             </a>
-            <nav aria-label="Obszar roboczy">
+            <nav id="workspace-navigation" aria-label="Obszar roboczy">
                 <?php foreach ($navigation as $path => [$label, $icon]): ?>
-                    <a href="<?= $path ?>"<?= $workspaceSection === $path ? ' aria-current="page"' : '' ?>>
+                    <a href="<?= $path ?>" title="<?= $label ?>" aria-label="<?= $label ?>"<?= $workspaceSection === $path ? ' aria-current="page"' : '' ?>>
                         <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#<?= $icon ?>"/></svg>
-                        <?= $label ?>
+                        <span class="workspace-sidebar-label"><?= $label ?></span>
                     </a>
                 <?php endforeach; ?>
             </nav>
+            <button class="workspace-sidebar-toggle" type="button" aria-controls="workspace-navigation" aria-expanded="true" aria-label="Zwiń pasek boczny" title="Zwiń pasek boczny" hidden>
+                <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#chevron"/></svg>
+                <span class="workspace-sidebar-label">Zwiń pasek</span>
+            </button>
         </aside>
         <div class="workspace-body">
             <header class="workspace-topbar">

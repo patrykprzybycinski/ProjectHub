@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 final class Project
 {
+    public const DEFAULT_STAGES = [1 => 'Planowanie', 2 => 'Realizacja', 3 => 'Weryfikacja', 4 => 'Wdrożenie'];
+
     public const STATUSES = [
         'planned' => 'Planowane',
         'active' => 'W realizacji',
@@ -17,6 +19,9 @@ final class Project
         private string $status,
         private ?DateTimeImmutable $createdAt = null,
         private ?DateTimeImmutable $updatedAt = null,
+        public readonly ?string $startDate = null,
+        public readonly ?string $dueDate = null,
+        public readonly ?int $managerId = null,
     ) {
         if (
             preg_match('//u', $title) !== 1 ||

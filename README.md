@@ -20,12 +20,12 @@ kolejnych modułów.
 
 | Obszar | Co robi |
 |---|---|
-| Panel główny | Widok podsumowania pracy i ogłoszeń z przykładowymi danymi. |
+| Panel główny | Liczniki aktywnych projektów i zadań w toku z bazy oraz przykładowe dane czasu pracy i ogłoszeń. |
 | Projekty | Tworzenie, lista, szczegóły, edycja i usuwanie projektów zapisanych w PostgreSQL. |
-| Zadania | Widok sprintu, statusów i terminów z przykładowymi danymi oraz formularz nowego zadania. |
-| Czas pracy | Widok przykładowej sesji i historii wpisów. |
+| Zadania | Dodawanie i wyświetlanie zadań z PostgreSQL, z opcjonalnym terminem i powiązaniem z projektem. |
+| Czas pracy | Sumy zalogowanego czasu za dzień, tydzień i miesiąc oraz dodawanie, edycja i usuwanie własnych wpisów. |
 | Logowanie i rejestracja | Formularze oraz trasy przygotowane do rozbudowy obsługi kont. |
-| API JSON | Pobieranie i wyszukiwanie projektów z bazy oraz przykładowych zadań. |
+| API JSON | Pobieranie i wyszukiwanie projektów oraz zadań z bazy. |
 
 ## Tech stack
 
@@ -68,13 +68,16 @@ Compose czeka na gotowość PostgreSQL, uruchamia usługę `migrate`, a po jej
 poprawnym zakończeniu uruchamia PHP. Migracje dotyczą zarówno nowej bazy,
 jak i istniejącego wolumenu. Pierwsze dwa skrypty tworzą tabele `projects`
 i `users`, jeżeli jeszcze ich brakuje, zachowując dotychczasowe rekordy.
+Kolejne migracje tworzą tabelę `tasks` i jednorazowo dodają trzy przykładowe
+projekty oraz siedem zadań. Przykłady są widoczne w widokach **Projekty**
+i **Moje zadania**.
 
 Tabela `schema_migrations` zapisuje nazwę pliku, sumę SHA-256 i datę wykonania.
 Każda migracja oraz jej wpis w historii są zapisywane w jednej transakcji.
 Błąd wycofuje bieżącą migrację i zatrzymuje uruchomienie zależnej usługi PHP.
 Blokada PostgreSQL chroni przed równoczesnym wykonaniem tych samych migracji.
 
-Dodawaj kolejne zmiany jako nowe pliki, np. `database/03-add-project-owner.sql`.
+Dodawaj kolejne zmiany jako nowe pliki, np. `database/05-add-project-owner.sql`.
 Runner wykonuje je w kolejności numerów. Skrypty SQL korzystają z transakcji
 runnera. Umieszczaj w nich polecenia bez własnych `BEGIN` i `COMMIT`.
 Zachowuj wykonane pliki w repozytorium. Zmiana ich treści jest wykrywana
@@ -92,6 +95,7 @@ Zachowaj aktualne dane logowania istniejącego wolumenu w `.env`.
 
 ```mermaid
 erDiagram
+    PROJECTS |o..o{ TASKS : zawiera
     PROJECTS {
         bigint id PK
         varchar_150 title "NOT NULL"
@@ -99,6 +103,14 @@ erDiagram
         varchar_20 status "planned, active, completed"
         timestamptz created_at "NOT NULL"
         timestamptz updated_at "NOT NULL"
+    }
+    TASKS {
+        bigint id PK
+        bigint project_id FK "NULL, ON DELETE SET NULL"
+        varchar_150 title "NOT NULL"
+        varchar_20 status "pending, active, done"
+        date due_date "NULL"
+        timestamptz created_at "NOT NULL"
     }
 ```
 
@@ -114,6 +126,10 @@ po udanym zapisie. Odpowiedź API `GET /api/projects` oraz
 `POST /api/projects/search` również korzysta z bazy. Pole JSON `name` zachowuje
 nazwę projektu, `statusCode` zawiera kod statusu. `progress` ma wartość `100`
 dla ukończonego projektu i `null` dla pozostałych statusów.
+
+Formularz `/tasks/new` zapisuje zadanie, a lista `/tasks`, szczegóły projektu i
+API zadań odczytują je z tej samej tabeli. Usunięcie projektu odpina jego
+zadania od projektu. Nadal można je znaleźć na liście zadań.
 
 ### Sprawdzenie laboratorium
 
@@ -147,6 +163,8 @@ ProjectHub/
 ├── database/
 │   ├── 01-create-projects.sql       # Tabela projects, ograniczenia i indeksy
 │   ├── 02-create-users.sql          # Tabela użytkowników i unikalny e-mail
+│   ├── 03-create-tasks.sql          # Zadania i ich powiązanie z projektami
+│   ├── 04-seed-example-projects-and-tasks.sql # Przykładowe projekty i zadania
 │   └── migrate.php                  # Wersjonowanie i wykonywanie migracji
 ├── docker/
 │   ├── db/
@@ -171,6 +189,7 @@ ProjectHub/
 │   │   ├── project-create.html.php  # Formularz tworzenia i edycji projektu
 │   │   ├── tasks.html.php           # Lista zadań
 │   │   ├── task-create.html.php     # Formularz nowego zadania
+│   │   ├── task-list.html.php       # Wspólna lista zadań dla widoków
 │   │   ├── time.html.php            # Sesja i historia czasu pracy
 │   │   ├── login.html.php           # Formularz logowania
 │   │   ├── register.html.php        # Formularz rejestracji
@@ -187,11 +206,14 @@ ProjectHub/
 │   │   ├── AuthController.php       # Trasy logowania i rejestracji
 │   │   └── WorkspaceApiController.php # Odpowiedzi JSON i wyszukiwanie
 │   ├── models/
-│   │   └── Project.php              # Dane projektu, typy i walidacja
+│   │   ├── Project.php              # Dane projektu, typy i walidacja
+│   │   ├── Task.php                 # Dane i statusy zadania
+│   │   └── User.php                 # Dane konta użytkownika
 │   ├── repositories/
-│   │   └── ProjectRepository.php    # Zapytania SQL i mapowanie rekordów na modele
-│   ├── Database.php                 # Tworzenie połączenia PDO
-│   └── WorkspaceData.php            # Przykładowe dane modułu zadań
+│   │   ├── ProjectRepository.php    # Zapis i odczyt projektów
+│   │   ├── TaskRepository.php       # Zapis i odczyt zadań
+│   │   └── UserRepository.php       # Zapis i odczyt użytkowników
+│   └── Database.php                 # Tworzenie połączenia PDO
 ├── .env                             # Lokalna konfiguracja usług, ignorowana przez Git
 ├── .gitignore                       # Reguły wykluczania plików
 ├── config.php                       # Odczyt konfiguracji połączenia ze środowiska

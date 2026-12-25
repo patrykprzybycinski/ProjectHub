@@ -6,6 +6,9 @@ require_once dirname(__DIR__) . '/models/Project.php';
 
 final class ProjectRepository
 {
+    private const SELECT_PROJECTS = 'SELECT id, title, description, status, created_at, updated_at,
+                                            start_date, due_date, manager_id FROM projects';
+
     public function __construct(private PDO $database)
     {
     }
@@ -14,8 +17,7 @@ final class ProjectRepository
     public function findAll(): array
     {
         $statement = $this->database->query(
-            'SELECT id, title, description, status, created_at, updated_at
-             FROM projects ORDER BY created_at DESC, id DESC',
+            self::SELECT_PROJECTS . ' ORDER BY created_at DESC, id DESC',
         );
         return array_map($this->mapRowToProject(...), $statement->fetchAll());
     }
@@ -23,8 +25,7 @@ final class ProjectRepository
     public function find(int $id): ?Project
     {
         $statement = $this->database->prepare(
-            'SELECT id, title, description, status, created_at, updated_at
-             FROM projects WHERE id = :id',
+            self::SELECT_PROJECTS . ' WHERE id = :id',
         );
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
@@ -36,22 +37,17 @@ final class ProjectRepository
         return (int) $this->database->query("SELECT count(*) FROM projects WHERE status = 'active'")->fetchColumn();
     }
 
-    public function save(Project $project): void
+    public function save(Project $project, array $stages = Project::DEFAULT_STAGES, array $memberIds = []): void
     {
         if ($project->getId() !== null) {
             throw new InvalidArgumentException('Projekt jest już zapisany.');
         }
         $statement = $this->database->prepare(
-            'INSERT INTO projects (title, description, status)
-             VALUES (:title, :description, :status)
+            'INSERT INTO projects (title, description, status, start_date, due_date, manager_id)
+             VALUES (:title, :description, :status, :start_date, :due_date, :manager_id)
              RETURNING id, created_at, updated_at',
         );
-        $statement->execute([
-            'title' => $project->getTitle(),
-            'description' => $project->getDescription(),
-            'status' => $project->getStatus(),
-        ]);
-        $row = $statement->fetch();
+        $row = $this->persistWorkflow($statement, $this->projectFields($project), $stages, $memberIds);
         $project->setPersistenceData(
             (int) $row['id'],
             new DateTimeImmutable($row['created_at']),
@@ -59,23 +55,23 @@ final class ProjectRepository
         );
     }
 
-    public function update(Project $project): bool
+    public function update(Project $project, array $stages, array $memberIds): bool
     {
         if ($project->getId() === null) {
             throw new InvalidArgumentException('Nie można zaktualizować projektu bez id.');
         }
         $statement = $this->database->prepare(
             'UPDATE projects SET title = :title, description = :description,
-                 status = :status, updated_at = CURRENT_TIMESTAMP
-             WHERE id = :id RETURNING created_at, updated_at',
+                 status = :status, start_date = :start_date, due_date = :due_date,
+                 manager_id = :manager_id, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id RETURNING id, created_at, updated_at',
         );
-        $statement->execute([
-            'id' => $project->getId(),
-            'title' => $project->getTitle(),
-            'description' => $project->getDescription(),
-            'status' => $project->getStatus(),
-        ]);
-        $row = $statement->fetch();
+        $row = $this->persistWorkflow(
+            $statement,
+            $this->projectFields($project) + ['id' => $project->getId()],
+            $stages,
+            $memberIds,
+        );
         if ($row === false) {
             return false;
         }
@@ -94,6 +90,98 @@ final class ProjectRepository
         return $statement->rowCount() > 0;
     }
 
+    public function stages(int $projectId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT position, name FROM project_stages WHERE project_id = :id ORDER BY position',
+        );
+        $statement->execute(['id' => $projectId]);
+        return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function members(int $projectId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT users.id, users.email FROM project_members
+             JOIN users ON users.id = project_members.user_id
+             WHERE project_members.project_id = :id ORDER BY users.email',
+        );
+        $statement->execute(['id' => $projectId]);
+        return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function availableUsers(): array
+    {
+        return $this->database->query('SELECT id, email FROM users ORDER BY email')->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function taskOptions(): array
+    {
+        $options = [];
+        $stages = $this->database->query('SELECT project_id, position, name FROM project_stages ORDER BY position');
+        foreach ($stages as $stage) {
+            $options[$stage['project_id']]['stages'][$stage['position']] = $stage['name'];
+        }
+        $members = $this->database->query(
+            'SELECT project_id, users.id, users.email FROM project_members
+             JOIN users ON users.id = project_members.user_id ORDER BY users.email',
+        );
+        foreach ($members as $member) {
+            $options[$member['project_id']]['members'][$member['id']] = $member['email'];
+        }
+        return $options;
+    }
+
+    private function projectFields(Project $project): array
+    {
+        return [
+            'title' => $project->getTitle(),
+            'description' => $project->getDescription(),
+            'status' => $project->getStatus(),
+            'start_date' => $project->startDate,
+            'due_date' => $project->dueDate,
+            'manager_id' => $project->managerId,
+        ];
+    }
+
+    private function persistWorkflow(PDOStatement $statement, array $fields, array $stages, array $memberIds): array|false
+    {
+        $this->database->beginTransaction();
+        try {
+            $statement->execute($fields);
+            $row = $statement->fetch();
+            if ($row !== false) {
+                $projectId = (int) $row['id'];
+                $stage = $this->database->prepare(
+                    'INSERT INTO project_stages (project_id, position, name) VALUES (:project, :position, :name)
+                     ON CONFLICT (project_id, position) DO UPDATE SET name = EXCLUDED.name',
+                );
+                foreach ($stages as $position => $name) {
+                    $stage->execute(['project' => $projectId, 'position' => $position, 'name' => $name]);
+                }
+
+                if ($fields['manager_id'] !== null) {
+                    $memberIds[] = $fields['manager_id'];
+                }
+                $memberIds = array_unique($memberIds);
+                $this->database->prepare(
+                    'DELETE FROM project_members WHERE project_id = :project AND NOT (user_id = ANY(CAST(:members AS bigint[])))',
+                )->execute(['project' => $projectId, 'members' => '{' . implode(',', $memberIds) . '}']);
+                $member = $this->database->prepare(
+                    'INSERT INTO project_members (project_id, user_id) VALUES (:project, :user) ON CONFLICT DO NOTHING',
+                );
+                foreach ($memberIds as $userId) {
+                    $member->execute(['project' => $projectId, 'user' => $userId]);
+                }
+            }
+            $this->database->commit();
+            return $row;
+        } catch (Throwable $exception) {
+            $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
     private function mapRowToProject(array $row): Project
     {
         return new Project(
@@ -103,6 +191,9 @@ final class ProjectRepository
             $row['status'],
             new DateTimeImmutable($row['created_at']),
             new DateTimeImmutable($row['updated_at']),
+            $row['start_date'],
+            $row['due_date'],
+            $row['manager_id'] === null ? null : (int) $row['manager_id'],
         );
     }
 }

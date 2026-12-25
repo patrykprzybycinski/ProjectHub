@@ -2,6 +2,12 @@
 $taskCount = count($tasks);
 $finishedTasks = count(array_filter($tasks, static fn (Task $task): bool => $task->status === 'done'));
 $progress = $taskCount > 0 ? (int) round(100 * $finishedTasks / $taskCount) : null;
+$stageCounts = array_fill_keys(array_keys($stages), 0);
+foreach ($tasks as $task) {
+    if (isset($stageCounts[$task->stage])) {
+        $stageCounts[$task->stage]++;
+    }
+}
 ?>
 <main class="workspace-main workspace-main--narrow">
     <div class="workspace-heading workspace-project-actions">
@@ -34,23 +40,45 @@ $progress = $taskCount > 0 ? (int) round(100 * $finishedTasks / $taskCount) : nu
         </section>
     <?php endif; ?>
 
+    <section class="workspace-section" aria-labelledby="project-stages">
+        <h2 id="project-stages">Etapy projektu</h2>
+        <div class="workspace-stages">
+            <?php foreach ($stages as $position => $name): ?>
+                <a class="workspace-card workspace-stage" href="/projects/<?= $project->getId() ?>/stages/<?= $position ?>">
+                    <span class="workspace-meta">Etap <?= $position ?></span>
+                    <strong><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></strong>
+                    <span class="workspace-meta">Zadania: <?= $stageCounts[$position] ?></span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
     <section class="workspace-section" aria-labelledby="project-team">
         <h2 id="project-team">Zespół</h2>
-        <p class="workspace-card">Brak przypisanych osób.</p>
-    </section>
-    <section class="workspace-section" aria-labelledby="project-tasks">
-        <div class="workspace-heading workspace-heading--compact">
-            <h2 id="project-tasks">Zadania w projekcie</h2>
-            <span class="workspace-meta"><?= $taskCount ?> pozycji</span>
+        <div class="workspace-card">
+            <?php if ($members === []): ?>
+                <p>Brak przypisanych osób.</p>
+            <?php else: ?>
+                <ul class="workspace-team">
+                    <?php foreach ($members as $id => $email): ?>
+                        <li><?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?><?= (int) $id === $project->managerId ? ' · Kierownik' : '' ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
         </div>
-        <?php $showTaskProject = false; ?>
-        <?php require __DIR__ . '/task-list.html.php'; ?>
     </section>
 
     <section class="workspace-section" aria-labelledby="project-info">
         <h2 id="project-info">Informacje o projekcie</h2>
         <div class="workspace-card workspace-project-info">
             <dl class="project-metadata">
+                <div>
+                    <dt>Rozpoczęcie</dt>
+                    <dd><?= $project->startDate === null ? 'Nieustalone' : (new DateTimeImmutable($project->startDate))->format('d.m.Y') ?></dd>
+                </div>
+                <div>
+                    <dt>Termin zakończenia</dt>
+                    <dd><?= $project->dueDate === null ? 'Nieustalony' : (new DateTimeImmutable($project->dueDate))->format('d.m.Y') ?></dd>
+                </div>
                 <div>
                     <dt>Utworzono</dt>
                     <dd><time datetime="<?= $project->getCreatedAt()->format(DATE_ATOM) ?>"><?= $project->getCreatedAt()->format('d.m.Y H:i') ?></time></dd>

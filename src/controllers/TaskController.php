@@ -123,11 +123,6 @@ final class TaskController extends AppController
         header('Location: /tasks', true, 303);
     }
 
-    private function isValidDate(string $date): bool
-    {
-        return preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $date, $parts) === 1
-            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
-    }
 
     private function form(array $values = [], ?string $error = null, ?int $taskId = null): void
     {

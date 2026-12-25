@@ -1,5 +1,5 @@
 <main>
-    <dialog class="workspace-editor" aria-labelledby="editor-title" data-workspace-editor<?= $error !== null ? ' data-editor-unsaved' : '' ?> open>
+    <dialog class="workspace-editor workspace-editor--project" aria-labelledby="editor-title" data-workspace-editor<?= $error !== null ? ' data-editor-unsaved' : '' ?> open>
         <form method="post" action="<?= $projectId === null ? '/projects' : '/projects/' . $projectId . '/update' ?>">
             <header class="workspace-editor-header">
                 <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" aria-hidden="true"><use href="/icons/workspace.svg#folder"/></svg></span>
@@ -27,6 +27,48 @@
                     <label for="description">Opis <span>opcjonalnie</span></label>
                     <textarea id="description" name="description" rows="4"><?= htmlspecialchars($values['description'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></textarea>
                 </div>
+                <fieldset class="workspace-fieldset">
+                    <legend>Harmonogram</legend>
+                    <div class="workspace-form-columns">
+                        <div class="workspace-field">
+                            <label for="start_date">Rozpoczęcie</label>
+                            <input id="start_date" name="start_date" type="date" max="9999-12-31" value="<?= htmlspecialchars($values['start_date'], ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                        <div class="workspace-field">
+                            <label for="due_date">Termin zakończenia</label>
+                            <input id="due_date" name="due_date" type="date" max="9999-12-31" value="<?= htmlspecialchars($values['due_date'], ENT_QUOTES, 'UTF-8') ?>">
+                        </div>
+                    </div>
+                </fieldset>
+                <fieldset class="workspace-fieldset">
+                    <legend>Zespół projektu</legend>
+                    <div class="workspace-field">
+                        <label for="manager_id">Kierownik projektu</label>
+                        <select id="manager_id" name="manager_id">
+                            <option value="">Bez kierownika</option>
+                            <?php foreach ($users as $id => $email): ?>
+                                <option value="<?= $id ?>"<?= $values['manager_id'] === (string) $id ? ' selected' : '' ?>><?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <p class="workspace-meta">Wybierz osoby, którym można przypisywać zadania. Kierownik automatycznie należy do zespołu.</p>
+                    <div class="workspace-member-options">
+                        <?php foreach ($users as $id => $email): ?>
+                            <label><input type="checkbox" name="members[]" value="<?= $id ?>"<?= in_array((int) $id, $values['members'], true) ? ' checked' : '' ?>> <?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?></label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+                <fieldset class="workspace-fieldset">
+                    <legend>Etapy projektu</legend>
+                    <div class="workspace-form-columns">
+                        <?php foreach ($values['stages'] as $position => $name): ?>
+                            <div class="workspace-field">
+                                <label for="project-stage-<?= $position ?>">Etap <?= $position ?></label>
+                                <input id="project-stage-<?= $position ?>" name="stages[<?= $position ?>]" maxlength="80" required value="<?= htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
             </div>
             <footer class="workspace-editor-actions">
                 <a class="workspace-action workspace-action--secondary" href="<?= $projectId === null ? '/projects' : '/projects/' . $projectId ?>" data-editor-cancel>Anuluj</a>

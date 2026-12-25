@@ -1,7 +1,7 @@
 <main class="workspace-main">
     <header class="workspace-heading">
         <h1>Projekty</h1>
-        <a class="workspace-action" href="/projects/new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nowy projekt</a>
+        <a class="workspace-action" href="/projects/new"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg> Nowy projekt</a>
     </header>
 
     <?php if ($projects === []): ?>
@@ -13,15 +13,27 @@
                     <tr>
                         <th scope="col">Nazwa projektu</th>
                         <th scope="col">Status</th>
-                        <th scope="col">Data utworzenia</th>
+                        <th scope="col">Termin</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($projects as $project): ?>
                         <tr>
-                            <th scope="row"><a href="/projects/<?= $project->getId() ?>"><?= htmlspecialchars($project->getTitle(), ENT_QUOTES, 'UTF-8') ?></a></th>
+                            <th scope="row">
+                                <a class="workspace-project-link" href="/projects/<?= $project->getId() ?>">
+                                    <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#folder"/></svg></span>
+                                    <span><?= htmlspecialchars($project->getTitle(), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <svg class="workspace-glyph workspace-project-chevron" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#chevron"/></svg>
+                                </a>
+                            </th>
                             <td><span class="workspace-badge workspace-badge--<?= $project->getState() ?>"><?= $project->getStatusLabel() ?></span></td>
-                            <td><time datetime="<?= $project->getCreatedAt()->format(DATE_ATOM) ?>"><?= $project->getCreatedAt()->format('d.m.Y H:i') ?></time></td>
+                            <td class="workspace-meta">
+                                <?php if ($project->dueDate !== null): ?>
+                                    <time datetime="<?= $project->dueDate ?>"><?= (new DateTimeImmutable($project->dueDate))->format('d.m.Y') ?></time>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

@@ -1,10 +1,10 @@
 <main>
     <dialog class="workspace-editor" aria-labelledby="editor-title" data-workspace-editor<?= $error !== null ? ' data-editor-unsaved' : '' ?> open>
-        <form method="post" action="<?= $taskId === null ? '/tasks' : '/tasks/' . $taskId . '/update' ?>">
+        <form method="post" action="<?= $taskId === null ? '/tasks' : '/tasks/' . $taskId . '/update' ?><?= $fromBoard ? '?from_board=1' : '' ?>" data-task-project-form>
             <header class="workspace-editor-header">
                 <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" aria-hidden="true"><use href="/icons/workspace.svg#check-circle"/></svg></span>
                 <h1 id="editor-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
-                <a class="workspace-editor-close" href="/tasks" data-editor-cancel aria-label="Zamknij formularz">×</a>
+                <a class="workspace-editor-close" href="<?= $returnUrl ?>" data-editor-cancel aria-label="Zamknij formularz">×</a>
             </header>
             <div class="workspace-editor-body">
                 <?php if ($error !== null): ?>
@@ -25,6 +25,26 @@
                     </select>
                 </div>
                 <div class="workspace-form-columns">
+                    <?php foreach (['stage' => ['Etap', 'Pierwszy etap projektu', 'stages'], 'assignee_id' => ['Osoba odpowiedzialna', 'Bez przypisania', 'members']] as $field => [$label, $placeholder, $optionKey]): ?>
+                        <div class="workspace-field">
+                            <label for="<?= $field ?>"><?= $label ?></label>
+                            <select id="<?= $field ?>" name="<?= $field ?>" data-project-options>
+                                <option value=""><?= $placeholder ?></option>
+                                <?php foreach ($projects as $project): ?>
+                                    <?php $id = $project->getId(); ?>
+                                    <?php if (!empty($taskOptions[$id][$optionKey])): ?>
+                                        <optgroup label="<?= htmlspecialchars($project->getTitle(), ENT_QUOTES, 'UTF-8') ?>" data-project-id="<?= $id ?>">
+                                            <?php foreach ($taskOptions[$id][$optionKey] as $optionId => $name): ?>
+                                                <option value="<?= $optionId ?>"<?= $values['project_id'] === (string) $id && $values[$field] === (string) $optionId ? ' selected' : '' ?>><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="workspace-form-columns">
                     <div class="workspace-field">
                         <label for="status">Status</label>
                         <select id="status" name="status" required>
@@ -40,10 +60,11 @@
                 </div>
             </div>
             <footer class="workspace-editor-actions">
-                <a class="workspace-action workspace-action--secondary" href="/tasks" data-editor-cancel>Anuluj</a>
+                <a class="workspace-action workspace-action--secondary" href="<?= $returnUrl ?>" data-editor-cancel>Anuluj</a>
                 <button class="workspace-action" type="submit"><?= $taskId === null ? 'Dodaj zadanie' : 'Zapisz zmiany' ?></button>
             </footer>
         </form>
     </dialog>
+    <script src="/js/task-project-options.js" defer></script>
     <?php require __DIR__ . '/workspace-discard.html.php'; ?>
 </main>

@@ -55,13 +55,7 @@ $controllerFactory = static function (string $class) use ($getDatabase, $getProj
     };
 };
 
-$authorize = static function (string $class, string $action) use ($getUserRepository): bool {
-    header('Cache-Control: no-store');
-    if ($class === DefaultController::class
-        || ($class === AuthController::class && !in_array($action, ['showSettings', 'changePassword'], true))) {
-        return true;
-    }
-
+$authorize = static function (string $class) use ($getUserRepository): bool {
     $userId = $_SESSION['user_id'] ?? null;
     $stamp = $_SESSION['auth_stamp'] ?? null;
     if (is_int($userId) && is_string($stamp) && $getUserRepository()->matchesSession($userId, $stamp)) {
@@ -81,47 +75,8 @@ $authorize = static function (string $class, string $action) use ($getUserReposi
 
 $routing = new Routing($controllerFactory, $authorize);
 
-// TU BĘDZIEMY DEFINIOWAĆ WSZYSTKIE TRASY WYSTĘPUJĄCE W NASZYM PROJEKCIE
-$routing->get('/projects', ProjectController::class, 'index');
-$routing->get('/projects/new', ProjectController::class, 'create');
-$routing->post('/projects', ProjectController::class, 'store');
-$routing->get('/projects/{id}', ProjectController::class, 'show');
-$routing->get('/projects/{id}/stages/{stage}', ProjectController::class, 'board');
-$routing->post('/projects/{id}/stages/{stage}/tasks/{taskId}/move', ProjectController::class, 'moveTask');
-$routing->get('/projects/{id}/edit', ProjectController::class, 'edit');
-$routing->post('/projects/{id}/update', ProjectController::class, 'update');
-$routing->post('/projects/{id}/delete', ProjectController::class, 'delete');
-$routing->get('/', DefaultController::class, 'index');
-$routing->get('/login', AuthController::class, 'showLogin');
-$routing->post('/login', AuthController::class, 'login');
-$routing->get('/register', AuthController::class, 'showRegister');
-$routing->post('/register', AuthController::class, 'register');
-$routing->post('/logout', AuthController::class, 'logout');
-$routing->get('/settings', AuthController::class, 'showSettings');
-$routing->post('/settings/password', AuthController::class, 'changePassword');
-$routing->get('/forgot-password', AuthController::class, 'showForgotPassword');
-$routing->post('/forgot-password', AuthController::class, 'sendResetLink');
-$routing->get('/reset-password', AuthController::class, 'showResetPassword');
-$routing->post('/reset-password', AuthController::class, 'resetPassword');
-$routing->get('/dashboard', DashboardController::class, 'index');
-$routing->post('/dashboard/announcements', DashboardController::class, 'publishAnnouncement');
-$routing->get('/tasks', TaskController::class, 'index');
-$routing->get('/tasks/new', TaskController::class, 'create');
-$routing->post('/tasks', TaskController::class, 'store');
-$routing->get('/tasks/{id}/edit', TaskController::class, 'edit');
-$routing->post('/tasks/{id}/update', TaskController::class, 'update');
-$routing->get('/time', TimeEntryController::class, 'index');
-$routing->get('/time/new', TimeEntryController::class, 'create');
-$routing->post('/time', TimeEntryController::class, 'store');
-$routing->get('/time/{id}/edit', TimeEntryController::class, 'edit');
-$routing->post('/time/{id}/update', TimeEntryController::class, 'update');
-$routing->get('/time/{id}/delete', TimeEntryController::class, 'confirmDelete');
-$routing->post('/time/{id}/delete', TimeEntryController::class, 'delete');
-
-$routing->get('/api/projects', WorkspaceApiController::class, 'projects');
-$routing->post('/api/projects/search', WorkspaceApiController::class, 'searchProjects');
-$routing->get('/api/tasks', WorkspaceApiController::class, 'tasks');
-$routing->post('/api/tasks/search', WorkspaceApiController::class, 'searchTasks');
+require dirname(__DIR__) . '/src/routes.php';
+header('Cache-Control: no-store');
 
 try {
     $routeFound = $routing->dispatch(

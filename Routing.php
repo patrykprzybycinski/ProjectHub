@@ -12,14 +12,14 @@ final class Routing
     ) {
     }
 
-    public function get(string $path, string $controller, string $action): void
+    public function get(string $path, string $controller, string $action, bool $requiresLogin = true): void
     {
-        $this->add('GET', $path, $controller, $action);
+        $this->add('GET', $path, $controller, $action, $requiresLogin);
     }
 
-    public function post(string $path, string $controller, string $action): void
+    public function post(string $path, string $controller, string $action, bool $requiresLogin = true): void
     {
-        $this->add('POST', $path, $controller, $action);
+        $this->add('POST', $path, $controller, $action, $requiresLogin);
     }
 
     private function add(
@@ -27,12 +27,14 @@ final class Routing
         string $path,
         string $controller,
         string $action,
+        bool $requiresLogin,
     ): void {
         $this->routes[] = [
             'method' => $method,
             'pattern' => $this->createPattern($path),
             'controller' => $controller,
             'action' => $action,
+            'requiresLogin' => $requiresLogin,
         ];
     }
 
@@ -85,7 +87,7 @@ final class Routing
             );
 
             $controllerClass = $route['controller'];
-            if ($this->authorize !== null && !($this->authorize)($controllerClass, $route['action'])) {
+            if ($route['requiresLogin'] && $this->authorize !== null && !($this->authorize)($controllerClass)) {
                 return true;
             }
             $controller = $this->controllerFactory !== null

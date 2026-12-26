@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 final class Project
 {
-    public const DEFAULT_STAGES = [1 => 'Planowanie', 2 => 'Realizacja', 3 => 'Weryfikacja', 4 => 'Wdrożenie'];
+    public const DEFAULT_STAGES = [1 => 'Planowanie', 2 => 'Realizacja', 3 => 'Weryfikacja', 4 => 'Wdrożenie', 5 => 'Odbiór'];
+    public const MAX_STAGES = 10;
+    public const PRIORITIES = ['low' => 'Niski', 'normal' => 'Normalny', 'high' => 'Wysoki'];
 
     public const STATUSES = [
         'planned' => 'Planowane',
@@ -22,6 +24,9 @@ final class Project
         public readonly ?string $startDate = null,
         public readonly ?string $dueDate = null,
         public readonly ?int $managerId = null,
+        public readonly ?string $client = null,
+        public readonly string $priority = 'normal',
+        public readonly ?int $code = null,
     ) {
         if (
             preg_match('//u', $title) !== 1 ||
@@ -37,6 +42,11 @@ final class Project
         if (!array_key_exists($status, self::STATUSES)) {
             throw new InvalidArgumentException('Wybierz prawidłowy status projektu.');
         }
+    }
+
+    public static function taskProgress(int $completed, int $total): ?int
+    {
+        return $total > 0 ? (int) round(100 * $completed / $total) : null;
     }
 
     public function getId(): ?int

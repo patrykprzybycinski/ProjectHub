@@ -52,6 +52,13 @@ html[data-theme="dark"] .workspace {
     --workspace-sidebar-current: #2a4066;
 }
 
+@media (forced-colors: none) {
+    .workspace :is(.workspace-editor, .workspace-editor textarea, .workspace-member-options, .workspace-picker-panel, .dashboard-announcement-list--scrollable) {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--workspace-muted) 72%, var(--color-surface)) transparent;
+    }
+}
+
 .workspace-glyph {
     flex: none;
     width: 1.125rem;
@@ -432,6 +439,12 @@ html[data-theme="dark"] .workspace {
     margin-block-start: 1rem;
 }
 
+.dashboard-announcement-list--scrollable {
+    max-block-size: 12rem;
+    overflow-y: auto;
+    padding-inline-end: 0.75rem;
+}
+
 .dashboard-announcements .workspace-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
@@ -558,6 +571,16 @@ html[data-theme="dark"] .workspace {
 .workspace-badge--active {
     background: var(--workspace-selection);
     color: var(--color-link);
+}
+
+.workspace-badge--review {
+    border: 1px solid var(--color-border);
+    color: var(--color-link);
+}
+
+.workspace-badge--blocked {
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
 }
 
 .workspace-badge--done {
@@ -782,43 +805,15 @@ html[data-theme="dark"] .workspace {
     color: var(--workspace-muted);
 }
 
-.workspace-duration {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
 .workspace-time-stats {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     margin: 0;
-}
-
-.workspace-time-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.7rem 0.9rem;
 }
 
 .workspace-time-description {
     margin: 0.15rem 0 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-.workspace-time-actions {
-    justify-content: flex-end;
-    gap: 0.4rem;
-}
-
-@media (max-width: 36rem) {
-    .workspace-time-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .workspace-time-actions {
-        grid-column: 1 / -1;
-    }
 }
 
 .workspace:has(.workspace-editor:modal) {
@@ -852,7 +847,7 @@ html[data-theme="dark"] .workspace {
 }
 
 .workspace-editor--project {
-    width: min(calc(100% - 2rem), 50rem);
+    width: min(calc(100% - 2rem), 59rem);
 }
 
 .workspace-fieldset {
@@ -897,13 +892,16 @@ html[data-theme="dark"] .workspace {
 
 .workspace-stages {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 1rem;
 }
 
 .workspace-stage {
     display: grid;
-    gap: 0.35rem;
+    align-content: start;
+    min-height: 8rem;
+    gap: 0.45rem;
+    padding: 1rem 1.125rem;
     overflow-wrap: anywhere;
     color: var(--color-text);
     text-decoration: none;
@@ -954,7 +952,7 @@ html[data-theme="dark"] .workspace {
 
 .workspace-board {
     display: grid;
-    grid-template-columns: repeat(3, minmax(min(82vw, 14rem), 1fr));
+    grid-template-columns: repeat(5, minmax(min(82vw, 13rem), 1fr));
     gap: 0.75rem;
     padding: 0.125rem 0.125rem 0.5rem;
     overflow: auto;
@@ -985,6 +983,16 @@ html[data-theme="dark"] .workspace {
 .workspace-board-column[data-kanban-status="active"] {
     --kanban-accent: var(--color-link);
     --kanban-tint: var(--workspace-selection);
+}
+
+.workspace-board-column[data-kanban-status="review"] {
+    --kanban-accent: var(--color-link);
+    --kanban-tint: var(--color-surface);
+}
+
+.workspace-board-column[data-kanban-status="blocked"] {
+    --kanban-accent: var(--workspace-danger);
+    --kanban-tint: var(--workspace-danger-bg);
 }
 
 .workspace-board-column[data-kanban-status="done"] {
@@ -1340,6 +1348,248 @@ html[data-theme="dark"] .workspace {
 
 .project-metadata dd {
     margin: 0.5rem 0 0;
+}
+
+
+.project-list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1rem;
+    margin-block-end: 1.25rem;
+}
+
+.project-filters {
+    display: flex;
+    flex: 1 1 30rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.project-filters > .workspace-field:first-child {
+    flex: 1 1 14rem;
+    max-width: 24rem;
+}
+
+.project-filters .workspace-action,
+.project-list-toolbar > .workspace-action {
+    min-height: 2.75rem;
+}
+
+.workspace-card-list {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workspace-record-card {
+    display: grid;
+    color: var(--color-text);
+    text-decoration: none;
+    gap: clamp(1rem, 2vw, 1.5rem);
+    padding: clamp(1rem, 2vw, 1.5rem);
+    border-inline-start: 4px solid var(--color-border);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.workspace-record-card[data-state="active"],
+.workspace-time-card {
+    border-inline-start-color: var(--color-primary);
+}
+
+.workspace-record-card[data-state="done"] {
+    border-inline-start-color: var(--workspace-success);
+}
+
+.workspace-record-card[data-state="blocked"] {
+    border-inline-start-color: var(--workspace-danger);
+}
+
+:is(a.workspace-record-card, .workspace-task-card):is(:hover, :focus-within) {
+    box-shadow: var(--shadow-soft);
+}
+
+.workspace-record-header {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.875rem;
+}
+
+.project-code {
+    display: inline-block;
+    margin-block-end: 0.375rem;
+    color: var(--workspace-muted);
+    font-size: 0.8rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.045em;
+}
+
+.workspace-record-card :is(h2, h3) {
+    margin: 0;
+    font-size: clamp(1.2rem, 2vw, 1.6rem);
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+}
+
+.workspace-record-card:is(:hover, :focus-visible) h2 {
+    color: var(--color-link);
+    text-decoration: underline;
+}
+
+.workspace-record-identity p {
+    margin: 0.25rem 0 0;
+    color: var(--workspace-muted);
+}
+
+.project-list-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.project-priority[data-priority="high"] {
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
+}
+
+.workspace-record-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem 2rem;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--color-border);
+}
+
+.workspace-record-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+    gap: 0.75rem;
+    margin: 0;
+}
+
+.workspace-record-meta dt,
+.project-list-progress span,
+.workspace-record-card small {
+    color: var(--workspace-muted);
+    font-size: 0.825rem;
+}
+
+.workspace-record-meta dd {
+    margin: 0.2rem 0 0;
+    font-weight: 600;
+}
+
+.workspace-record-meta small {
+    display: block;
+    font-weight: 400;
+}
+
+.workspace-meta.workspace-overdue,
+.workspace-record-meta .workspace-overdue,
+.workspace-overdue small {
+    color: var(--workspace-danger);
+}
+
+.workspace-task-card {
+    position: relative;
+}
+
+.workspace-task-card[hidden] {
+    display: none;
+}
+
+.workspace-task-card-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.workspace-task-card-link::after {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--workspace-radius);
+    content: "";
+}
+
+.workspace-task-card:has(.workspace-task-card-link:is(:hover, :focus-visible)) .workspace-task-card-link {
+    color: var(--color-link);
+    text-decoration: underline;
+}
+
+.workspace-task-card-link:focus-visible::after {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+}
+
+.workspace-task-card-project {
+    position: relative;
+    z-index: 1;
+    color: var(--color-link);
+    text-underline-offset: 0.15em;
+}
+
+.workspace-time-total strong {
+    display: block;
+    color: var(--color-primary);
+    font-size: clamp(1.2rem, 2vw, 1.6rem);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.workspace-time-details {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    column-gap: 2rem;
+}
+
+.workspace-time-details > :first-child {
+    flex: 1 1 20rem;
+}
+
+.workspace-time-details .workspace-actions {
+    margin-inline-start: auto;
+}
+
+.project-list-progress {
+    display: grid;
+    align-content: start;
+    gap: 0.3rem;
+}
+
+.project-list-progress > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.project-stage-fields:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--color-border);
+}
+
+@media (max-width: 33rem) {
+    .project-stage-fields:not([hidden]) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-record-card {
+        transition: none;
+    }
 }
 
 @media (max-width: 28rem) {

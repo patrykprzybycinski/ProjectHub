@@ -1,0 +1,264 @@
+.workspace-picker-trigger {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--color-control-border);
+    border-radius: 0.625rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.workspace-picker-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) {
+    border-color: var(--color-primary);
+    background: var(--color-surface-muted);
+}
+
+.workspace-picker-trigger[aria-invalid="true"] {
+    border-color: var(--workspace-danger);
+}
+
+.workspace-picker-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.picker-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workspace-picker-trigger[data-empty="true"] .picker-value {
+    color: var(--workspace-muted);
+}
+
+.picker-icon {
+    position: relative;
+    flex: none;
+    width: 1.65rem;
+    height: 1.65rem;
+    border-radius: 0.4rem;
+    background: var(--color-surface-muted);
+    color: var(--color-link);
+}
+
+.picker-icon-chevron::before {
+    position: absolute;
+    top: 0.49rem;
+    left: 0.61rem;
+    width: 0.42rem;
+    height: 0.42rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    content: "";
+}
+
+.workspace-picker-trigger[aria-expanded="true"] .picker-icon-chevron::before {
+    top: 0.68rem;
+    transform: rotate(225deg);
+}
+
+.picker-icon-calendar::before {
+    position: absolute;
+    inset: 0.41rem 0.37rem 0.37rem;
+    border: 1px solid currentColor;
+    border-radius: 0.15rem;
+    content: "";
+}
+
+.picker-icon-calendar::after {
+    position: absolute;
+    inset: 0.66rem 0.37rem auto;
+    border-top: 1px solid currentColor;
+    content: "";
+}
+
+.workspace-picker-panel {
+    position: fixed;
+    inset: auto;
+    max-width: calc(100vw - 1rem);
+    margin: 0;
+    padding: 0.375rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--color-border);
+    border-radius: 0.875rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-soft);
+    font: inherit;
+}
+
+.workspace-picker-panel:popover-open {
+    animation: workspace-picker-in 130ms ease-out;
+}
+
+.picker-option,
+.picker-calendar-nav,
+.picker-day,
+.picker-calendar-action {
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.picker-option {
+    display: flex;
+    width: 100%;
+    min-height: 2.4rem;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.65rem;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.picker-option:is(:hover, :focus-visible),
+.picker-calendar-nav:hover:not(:disabled),
+.picker-day:hover:not(:disabled),
+.picker-calendar-action:hover:not(:disabled) {
+    background: var(--color-surface-muted);
+}
+
+.picker-option[aria-pressed="true"] {
+    background: var(--workspace-selection);
+    color: var(--color-link);
+    font-weight: 650;
+}
+
+.picker-option[aria-pressed="true"]::after {
+    content: "✓";
+}
+
+.picker-calendar {
+    padding: 0.65rem;
+}
+
+.picker-calendar-header,
+.picker-calendar-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.picker-calendar-header {
+    padding: 0.125rem 0.125rem 0.55rem;
+}
+
+.picker-calendar-month {
+    text-transform: capitalize;
+    text-align: center;
+}
+
+.picker-calendar-nav {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--color-surface-muted);
+    color: var(--color-link);
+    font-size: 1.375rem;
+    line-height: 1;
+}
+
+.picker-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.15rem;
+    padding-block: 0.25rem 0.55rem;
+    text-align: center;
+}
+
+.picker-weekday,
+.picker-empty {
+    color: var(--workspace-muted);
+    font-size: 0.8rem;
+}
+
+.picker-empty {
+    margin: 0;
+    padding: 0.55rem;
+}
+
+.picker-weekday {
+    padding-block: 0.25rem;
+    font-weight: 650;
+}
+
+.picker-day {
+    min-height: 2.15rem;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.picker-day[aria-current="date"] {
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+    font-weight: 700;
+}
+
+.picker-day[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 700;
+}
+
+.picker-day[aria-pressed="true"]:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+}
+
+.picker-calendar-footer {
+    padding-block-start: 0.5rem;
+    border-top: 1px solid var(--color-border);
+}
+
+.picker-calendar-action {
+    min-height: 2rem;
+    padding: 0.25rem 0.55rem;
+    color: var(--color-link);
+    font-size: 0.825rem;
+    font-weight: 650;
+}
+
+.picker-calendar :disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.picker-error {
+    color: var(--workspace-danger);
+}
+
+.workspace-picker-panel button:focus-visible {
+    outline-offset: -2px;
+}
+
+@keyframes workspace-picker-in {
+    from {
+        opacity: 0;
+        transform: translateY(-0.2rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-picker-panel:popover-open {
+        animation: none;
+    }
+}

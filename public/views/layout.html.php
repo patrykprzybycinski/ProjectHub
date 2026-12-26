@@ -27,15 +27,21 @@
             document.documentElement.dataset.theme = theme;
         })();
     </script>
-    <?php $styleCssVersion = substr(hash_file('sha256', dirname(__DIR__) . '/css/style.css'), 0, 12); ?>
-    <link rel="stylesheet" href="/css/style.css?v=<?= $styleCssVersion ?>">
+    <?php
+    $assetUrl = static function (string $file): string {
+        $version = substr(hash_file('sha256', dirname(__DIR__) . '/' . $file), 0, 12);
+        return '/' . $file . '?v=' . $version;
+    };
+    ?>
+    <link rel="stylesheet" href="<?= $assetUrl('css/style.css') ?>">
     <?php if (isset($workspaceSection)): ?>
-        <?php $workspaceCssVersion = substr(hash_file('sha256', dirname(__DIR__) . '/css/workspace.css'), 0, 12); ?>
-        <link rel="stylesheet" href="/css/workspace.css?v=<?= $workspaceCssVersion ?>">
-        <script src="/js/workspace-sidebar.js" defer></script>
-        <script src="/js/workspace-account.js" defer></script>
+        <link rel="stylesheet" href="<?= $assetUrl('css/workspace.css') ?>">
+        <link rel="stylesheet" href="<?= $assetUrl('css/workspace-pickers.css') ?>">
+        <script src="<?= $assetUrl('js/workspace-sidebar.js') ?>" defer></script>
+        <script src="<?= $assetUrl('js/workspace-account.js') ?>" defer></script>
+        <script src="<?= $assetUrl('js/workspace-pickers.js') ?>" defer></script>
         <?php if ($workspaceSection === '/tasks'): ?>
-            <script src="/js/task-filters.js" defer></script>
+            <script src="<?= $assetUrl('js/task-filters.js') ?>" defer></script>
         <?php endif; ?>
     <?php endif; ?>
     <?php foreach ($stylesheets ?? [] as $stylesheet): ?>
@@ -89,7 +95,7 @@
                         <div class="workspace-account-panel">
                             <a class="workspace-action workspace-action--secondary" href="/settings"<?= $workspaceSection === '/settings' ? ' aria-current="page"' : '' ?>>Ustawienia</a>
                             <form action="/logout" method="post">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                                <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                                 <button type="submit" class="workspace-action workspace-action--danger">Wyloguj się</button>
                             </form>
                         </div>
@@ -99,7 +105,6 @@
             <div id="workspace-content" tabindex="-1"><?= $content ?></div>
         </div>
     <?php else: ?>
-        <?php require __DIR__ . '/theme-toggle.html.php'; ?>
         <?= $content ?>
     <?php endif; ?>
 </body>

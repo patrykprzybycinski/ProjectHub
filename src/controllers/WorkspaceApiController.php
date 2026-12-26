@@ -26,28 +26,26 @@ final class WorkspaceApiController extends AppController
 
     public function searchProjects(): void
     {
-        $this->search($this->projectData(...), 'name');
+        $this->search($this->projectData(...));
     }
 
     public function searchTasks(): void
     {
-        $this->search($this->taskData(...), 'title');
+        $this->search($this->taskData(...));
     }
 
-    private function search(Closure $getItems, string $field): void
+    private function search(Closure $getItems): void
     {
         $body = file_get_contents('php://input');
         $payload = json_decode($body === false ? '' : $body);
         $query = $payload->query ?? null;
 
-        if (!is_string($query) || trim($query) === '') {
+        if (!is_string($query) || trim($query) === '' || str_contains($query, "\0")) {
             $this->respond(['error' => 'Podaj niepuste pole „query” w obiekcie JSON.'], 400);
             return;
         }
 
-        $pattern = '~' . preg_quote(trim($query), '~') . '~iu';
-        $matches = array_filter($getItems(), static fn (array $item): bool => preg_match($pattern, $item[$field]) === 1);
-        $this->respond(array_values($matches));
+        $this->respond($getItems(trim($query)));
     }
 
     private function respond(array $data, int $status = 200): void
@@ -57,7 +55,7 @@ final class WorkspaceApiController extends AppController
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
-    private function projectData(): array
+    private function projectData(?string $title = null): array
     {
         $repository = ($this->getProjectRepository)();
         return array_map(static fn (Project $project): array => [
@@ -71,10 +69,10 @@ final class WorkspaceApiController extends AppController
             'url' => '/projects/' . $project->getId(),
             'createdAt' => $project->getCreatedAt()?->format(DATE_ATOM),
             'updatedAt' => $project->getUpdatedAt()?->format(DATE_ATOM),
-        ], $repository->findAll());
+        ], $repository->findAll($title));
     }
 
-    private function taskData(): array
+    private function taskData(?string $title = null): array
     {
         return array_map(static fn (Task $task): array => [
             'id' => $task->id,
@@ -85,6 +83,6 @@ final class WorkspaceApiController extends AppController
             'dueDate' => $task->dueDate?->format('Y-m-d'),
             'projectId' => $task->projectId,
             'projectTitle' => $task->projectTitle,
-        ], ($this->getTaskRepository)()->findAll());
+        ], ($this->getTaskRepository)()->findAll(title: $title));
     }
 }

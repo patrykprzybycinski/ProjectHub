@@ -6,7 +6,7 @@
     <?php endif; ?>
     <?php if ($nonce !== null): ?>
         <form class="auth-form" method="post" action="/reset-password">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+            <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
             <input type="hidden" name="reset_nonce" value="<?= htmlspecialchars($nonce, ENT_QUOTES, 'UTF-8') ?>">
             <div class="auth-field">
                 <label for="password">Nowe hasło</label>

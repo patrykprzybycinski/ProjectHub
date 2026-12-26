@@ -16,7 +16,7 @@
                 <p class="workspace-form-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
 
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+            <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
             <div class="workspace-field">
                 <label for="current-password">Obecne hasło</label>
                 <input id="current-password" name="current_password" type="password" autocomplete="current-password" required>

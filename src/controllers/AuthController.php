@@ -302,12 +302,6 @@ final class AuthController extends AppController
         $this->render('reset-password', ['pageTitle' => 'Ustaw nowe hasło', 'nonce' => $nonce, 'error' => $error]);
     }
 
-    private function validCsrf(): bool
-    {
-        $token = $_POST['csrf_token'] ?? null;
-        return is_string($token) && hash_equals($_SESSION['csrf_token'], $token);
-    }
-
     private function readEmail(): string
     {
         $email = $_POST['email'] ?? '';

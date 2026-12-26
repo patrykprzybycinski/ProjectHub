@@ -9,7 +9,7 @@
     <?php endif; ?>
 
     <form class="auth-form" method="post" action="/forgot-password">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+        <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
         <div class="auth-field">
             <label for="email">Adres e-mail konta</label>
             <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="<?= htmlspecialchars($email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>

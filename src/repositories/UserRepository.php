@@ -50,10 +50,44 @@ final class UserRepository
 
     public function matchesSession(int $id, string $stamp): bool
     {
+        $passwordHash = $this->passwordHash($id);
+        return $passwordHash !== null && hash_equals(hash('sha256', $passwordHash), $stamp);
+    }
+
+    public function passwordHash(int $id): ?string
+    {
         $statement = $this->database->prepare('SELECT password_hash FROM users WHERE id = :id');
         $statement->execute(['id' => $id]);
         $passwordHash = $statement->fetchColumn();
-        return is_string($passwordHash) && hash_equals(hash('sha256', $passwordHash), $stamp);
+        return is_string($passwordHash) ? $passwordHash : null;
+    }
+
+    public function changePassword(
+        int $id,
+        #[SensitiveParameter] string $oldHash,
+        #[SensitiveParameter] string $newHash,
+    ): bool {
+        $this->database->beginTransaction();
+        try {
+            // Use the same lock order as password reset: token first, then user.
+            $tokens = $this->database->prepare('DELETE FROM password_reset_tokens WHERE user_id = :id');
+            $tokens->execute(['id' => $id]);
+
+            $update = $this->database->prepare(
+                'UPDATE users SET password_hash = :new_hash WHERE id = :id AND password_hash = :old_hash',
+            );
+            $update->execute(['id' => $id, 'old_hash' => $oldHash, 'new_hash' => $newHash]);
+            if ($update->rowCount() !== 1) {
+                $this->database->rollBack();
+                return false;
+            }
+
+            $this->database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            $this->database->rollBack();
+            throw $exception;
+        }
     }
 
     public function requestPasswordReset(string $email, string $tokenHash): bool

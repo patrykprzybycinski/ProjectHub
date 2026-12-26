@@ -62,18 +62,25 @@ final class TaskRepository
         ]);
     }
 
-    public function countActive(): int
+    /** @return list<Task> */
+    public function findUpcoming(string $today): array
     {
-        return (int) $this->database->query("SELECT count(*) FROM tasks WHERE status = 'active'")->fetchColumn();
+        $statement = $this->database->prepare(
+            self::SELECT_TASKS . " WHERE tasks.status <> 'done' AND tasks.due_date > :today
+             ORDER BY tasks.due_date, tasks.id LIMIT 5",
+        );
+        $statement->execute(['today' => $today]);
+        return array_map($this->mapRow(...), $statement->fetchAll());
     }
 
     /** @return list<Task> */
-    public function findUpcoming(): array
+    public function findDueOn(string $date): array
     {
-        $statement = $this->database->query(
-            self::SELECT_TASKS . " WHERE tasks.status <> 'done' AND tasks.due_date >= CURRENT_DATE
-             ORDER BY tasks.due_date, tasks.id LIMIT 4",
+        $statement = $this->database->prepare(
+            self::SELECT_TASKS . " WHERE tasks.due_date = :date
+             ORDER BY (tasks.status = 'done'), tasks.id",
         );
+        $statement->execute(['date' => $date]);
         return array_map($this->mapRow(...), $statement->fetchAll());
     }
 

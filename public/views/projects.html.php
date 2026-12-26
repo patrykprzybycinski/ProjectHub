@@ -1,6 +1,5 @@
 <main class="workspace-main">
-    <header class="workspace-heading">
-        <h1>Projekty</h1>
+    <header class="workspace-heading workspace-heading--actions">
         <a class="workspace-action" href="/projects/new"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg> Nowy projekt</a>
     </header>
 

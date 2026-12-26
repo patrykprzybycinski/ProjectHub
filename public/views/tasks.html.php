@@ -1,8 +1,4 @@
 <main class="workspace-main workspace-main--narrow">
-    <header class="workspace-heading">
-        <h1>Moje zadania</h1>
-    </header>
-
     <section aria-labelledby="task-list" data-task-list>
         <div class="workspace-task-overview">
             <h2 id="task-list">Lista zadań</h2>

@@ -1,6 +1,5 @@
 <main class="workspace-main workspace-main--narrow">
-    <header class="workspace-heading">
-        <h1>Mój czas</h1>
+    <header class="workspace-heading workspace-heading--actions">
         <a class="workspace-action" href="/time/new">
             <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg>
             Zaloguj czas

@@ -85,7 +85,7 @@ final class Routing
             );
 
             $controllerClass = $route['controller'];
-            if ($this->authorize !== null && !($this->authorize)($controllerClass)) {
+            if ($this->authorize !== null && !($this->authorize)($controllerClass, $route['action'])) {
                 return true;
             }
             $controller = $this->controllerFactory !== null

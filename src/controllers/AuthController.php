@@ -74,6 +74,73 @@ final class AuthController extends AppController
         header('Location: /login', true, 303);
     }
 
+    public function showSettings(): void
+    {
+        $passwordChanged = $_SESSION['settings_password_changed'] ?? false;
+        unset($_SESSION['settings_password_changed']);
+        $this->settingsForm(passwordChanged: $passwordChanged);
+    }
+
+    public function changePassword(): void
+    {
+        if (!$this->validCsrf()) {
+            http_response_code(403);
+            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.');
+            return;
+        }
+
+        $password = $_POST['password'] ?? null;
+        $error = $this->passwordError($password);
+        if ($error === null && $password !== ($_POST['password_confirmation'] ?? null)) {
+            $error = 'Oba nowe hasła muszą być takie same.';
+        }
+        if ($error !== null) {
+            http_response_code(422);
+            $this->settingsForm($error);
+            return;
+        }
+
+        $userId = $_SESSION['user_id'];
+        $users = ($this->getUserRepository)();
+        $oldHash = $users->passwordHash($userId);
+        if ($oldHash === null || !hash_equals(hash('sha256', $oldHash), $_SESSION['auth_stamp'])) {
+            $this->renewSession();
+            header('Location: /login', true, 303);
+            return;
+        }
+
+        $currentPassword = $_POST['current_password'] ?? null;
+        if (!is_string($currentPassword) || strlen($currentPassword) > 72
+            || str_contains($currentPassword, "\0") || !password_verify($currentPassword, $oldHash)) {
+            http_response_code(422);
+            $this->settingsForm('Obecne hasło jest nieprawidłowe.');
+            return;
+        }
+
+        $newHash = password_hash($password, PASSWORD_BCRYPT);
+        if (!$users->changePassword($userId, $oldHash, $newHash)) {
+            $this->renewSession();
+            header('Location: /login', true, 303);
+            return;
+        }
+
+        $this->renewSession();
+        $_SESSION['user_id'] = $userId;
+        $_SESSION['auth_stamp'] = hash('sha256', $newHash);
+        $_SESSION['settings_password_changed'] = true;
+        header('Location: /settings', true, 303);
+    }
+
+    private function settingsForm(?string $error = null, bool $passwordChanged = false): void
+    {
+        $this->render('settings', [
+            'pageTitle' => 'Ustawienia',
+            'workspaceSection' => '/settings',
+            'error' => $error,
+            'passwordChanged' => $passwordChanged,
+        ]);
+    }
+
     public function showRegister(): void
     {
         $this->registrationForm();

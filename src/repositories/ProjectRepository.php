@@ -32,9 +32,13 @@ final class ProjectRepository
         return $row === false ? null : $this->mapRowToProject($row);
     }
 
-    public function countActive(): int
+    /** @return list<Project> */
+    public function findActive(): array
     {
-        return (int) $this->database->query("SELECT count(*) FROM projects WHERE status = 'active'")->fetchColumn();
+        $statement = $this->database->query(
+            self::SELECT_PROJECTS . " WHERE status = 'active' ORDER BY due_date NULLS LAST, id DESC",
+        );
+        return array_map($this->mapRowToProject(...), $statement->fetchAll());
     }
 
     public function save(Project $project, array $stages = Project::DEFAULT_STAGES, array $memberIds = []): void

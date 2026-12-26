@@ -39,21 +39,26 @@ $getUserRepository = static function () use (&$userRepository, $getDatabase): Us
     return $userRepository ??= new UserRepository($getDatabase());
 };
 
-$controllerFactory = static function (string $class) use ($getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository): AppController {
+$controllerFactory = static function (string $class) use ($getDatabase, $getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository): AppController {
     return match ($class) {
         AuthController::class => new AuthController($getUserRepository),
         ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
         TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository()),
-        DashboardController::class => new DashboardController($getProjectRepository, $getTaskRepository, $getTimeEntryRepository),
+        DashboardController::class => new DashboardController(
+            $getProjectRepository(),
+            $getTaskRepository(),
+            new AnnouncementRepository($getDatabase()),
+        ),
         TimeEntryController::class => new TimeEntryController($getTimeEntryRepository()),
         WorkspaceApiController::class => new WorkspaceApiController($getProjectRepository, $getTaskRepository),
         default => new $class(),
     };
 };
 
-$authorize = static function (string $class) use ($getUserRepository): bool {
+$authorize = static function (string $class, string $action) use ($getUserRepository): bool {
     header('Cache-Control: no-store');
-    if (in_array($class, [AuthController::class, DefaultController::class], true)) {
+    if ($class === DefaultController::class
+        || ($class === AuthController::class && !in_array($action, ['showSettings', 'changePassword'], true))) {
         return true;
     }
 
@@ -92,11 +97,14 @@ $routing->post('/login', AuthController::class, 'login');
 $routing->get('/register', AuthController::class, 'showRegister');
 $routing->post('/register', AuthController::class, 'register');
 $routing->post('/logout', AuthController::class, 'logout');
+$routing->get('/settings', AuthController::class, 'showSettings');
+$routing->post('/settings/password', AuthController::class, 'changePassword');
 $routing->get('/forgot-password', AuthController::class, 'showForgotPassword');
 $routing->post('/forgot-password', AuthController::class, 'sendResetLink');
 $routing->get('/reset-password', AuthController::class, 'showResetPassword');
 $routing->post('/reset-password', AuthController::class, 'resetPassword');
 $routing->get('/dashboard', DashboardController::class, 'index');
+$routing->post('/dashboard/announcements', DashboardController::class, 'publishAnnouncement');
 $routing->get('/tasks', TaskController::class, 'index');
 $routing->get('/tasks/new', TaskController::class, 'create');
 $routing->post('/tasks', TaskController::class, 'store');

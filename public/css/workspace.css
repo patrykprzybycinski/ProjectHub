@@ -195,6 +195,8 @@ html[data-theme="dark"] .workspace {
 }
 
 .workspace-topbar {
+    position: relative;
+    z-index: 2;
     display: flex;
     min-height: 3.25rem;
     align-items: center;
@@ -206,20 +208,63 @@ html[data-theme="dark"] .workspace {
     font-size: 0.875rem;
 }
 
-.workspace-breadcrumb {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 0.55rem;
+.workspace-account {
+    position: relative;
+    flex: none;
 }
 
-.workspace-breadcrumb strong {
+.workspace-account > summary {
+    list-style: none;
+}
+
+.workspace-account > summary::-webkit-details-marker {
+    display: none;
+}
+
+.workspace-account-chevron {
+    transform: rotate(90deg);
+}
+
+.workspace-account[open] .workspace-account-chevron {
+    transform: rotate(-90deg);
+}
+
+.workspace-account-panel {
+    position: absolute;
+    inset-block-start: calc(100% + 0.5rem);
+    inset-inline-end: 0;
+    display: grid;
+    gap: 0.375rem;
+    width: 12rem;
+    padding: 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--workspace-radius);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-soft);
+}
+
+.workspace-account-panel .workspace-action {
+    width: 100%;
+    border-color: transparent;
+}
+
+.workspace-account-panel [aria-current="page"] {
+    background: var(--color-surface-muted);
+}
+
+.workspace-account-panel .workspace-action--danger {
+    background: var(--workspace-danger-bg);
+}
+
+.workspace-account-panel .workspace-action--danger:hover {
+    text-decoration: underline;
+}
+
+.workspace-topbar-title {
+    margin: 0;
     color: var(--color-text);
+    font-size: inherit;
     font-weight: 650;
-}
-
-.workspace-breadcrumb-divider {
-    color: var(--color-control-border);
 }
 
 .workspace .theme-toggle {
@@ -232,14 +277,9 @@ html[data-theme="dark"] .workspace {
 }
 
 .workspace-main {
-    width: min(100%, 84rem);
-    margin-inline: auto;
+    width: 100%;
     padding: clamp(1rem, 1.7vw, 1.5rem) var(--workspace-gutter) 2rem;
     overflow-wrap: anywhere;
-}
-
-.workspace-main--narrow {
-    max-width: 72rem;
 }
 
 .workspace-main h1,
@@ -267,6 +307,10 @@ html[data-theme="dark"] .workspace {
     flex-wrap: wrap;
     gap: 0.875rem;
     margin-bottom: 1.125rem;
+}
+
+.workspace-heading--actions {
+    justify-content: flex-end;
 }
 
 .workspace-heading--compact {
@@ -372,8 +416,59 @@ html[data-theme="dark"] .workspace {
     list-style: none;
 }
 
-.workspace-stats--dashboard {
-    margin-block: 0;
+.dashboard-announcements {
+    padding: clamp(1rem, 3vw, 2rem);
+    border-block-start: 3px solid var(--color-primary);
+    background: linear-gradient(135deg, var(--color-surface-muted), var(--color-surface) 55%);
+}
+
+.dashboard-announcements h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.dashboard-announcements .workspace-list {
+    margin-block-start: 1rem;
+}
+
+.dashboard-announcements .workspace-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    padding: 1rem 0;
+}
+
+.dashboard-announcements .workspace-row:last-child {
+    padding-block-end: 0;
+}
+
+.dashboard-announcement-message {
+    margin: 0;
+    white-space: pre-wrap;
+}
+
+.dashboard-announcement-editor summary {
+    width: fit-content;
+    list-style: none;
+}
+
+.dashboard-announcement-editor summary::-webkit-details-marker {
+    display: none;
+}
+
+.dashboard-announcement-form {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 42rem;
+    margin-block-start: 0.875rem;
+}
+
+.dashboard-announcement-form > button {
+    justify-self: start;
+}
+
+.dashboard-announcement-form .workspace-form-error {
+    margin: 0;
 }
 
 .workspace-stat dt,
@@ -1147,6 +1242,39 @@ html[data-theme="dark"] .workspace {
     border-top: 1px solid var(--color-border);
 }
 
+.workspace-settings-theme {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: 40rem;
+}
+
+.workspace-settings-password {
+    display: grid;
+    gap: 1rem;
+    max-width: 40rem;
+}
+
+.workspace-settings-password .workspace-form-columns {
+    align-items: start;
+}
+
+.workspace-settings-password > button {
+    justify-self: start;
+}
+
+.workspace-settings-password :is(.workspace-form-error, .workspace-settings-success) {
+    margin: 0;
+}
+
+.workspace-settings-success {
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.5rem;
+    background: var(--workspace-success-bg);
+    color: var(--workspace-success);
+}
+
 .workspace-form-columns {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -1215,10 +1343,6 @@ html[data-theme="dark"] .workspace {
 }
 
 @media (max-width: 28rem) {
-    .workspace-breadcrumb > span {
-        display: none;
-    }
-
     .workspace-project-link > .workspace-icon {
         display: none;
     }
@@ -1305,7 +1429,6 @@ html[data-theme="dark"] .workspace {
 
     .workspace-topbar {
         position: sticky;
-        z-index: 2;
         top: 0;
     }
 }
@@ -1326,6 +1449,6 @@ html[data-theme="dark"] .workspace {
 
 @media (min-width: 61rem) {
     .workspace-split {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

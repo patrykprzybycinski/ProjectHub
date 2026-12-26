@@ -20,11 +20,11 @@ kolejnych modułów.
 
 | Obszar | Co robi |
 |---|---|
-| Panel główny | Liczniki aktywnych projektów i zadań w toku z bazy oraz przykładowe dane czasu pracy i ogłoszeń. |
-| Projekty | Tworzenie, lista, szczegóły, edycja i usuwanie projektów zapisanych w PostgreSQL. |
-| Zadania | Dodawanie i wyświetlanie zadań z PostgreSQL, z opcjonalnym terminem i powiązaniem z projektem. |
-| Czas pracy | Sumy zalogowanego czasu za dzień, tydzień i miesiąc oraz dodawanie, edycja i usuwanie własnych wpisów. |
-| Logowanie i rejestracja | Formularze oraz trasy przygotowane do rozbudowy obsługi kont. |
+| Panel główny | Najbliższe terminy, zadania na dziś, aktywne projekty i ogłoszenia zapisane w bazie. |
+| Projekty | Klikalne karty z terminem, klientem, kierownikiem, etapami i postępem. Tworzenie, wyszukiwanie, filtrowanie, edycja i usuwanie projektów. |
+| Zadania | Widok zadań przypisanych do zalogowanej osoby i osobny widok wszystkich zadań zespołu. Karty pokazują status, termin, projekt, etap i przypisaną osobę. |
+| Czas pracy | Karty z datą, zalogowanym czasem i opisem pracy. Podsumowania za dzień, tydzień i miesiąc oraz dodawanie, edycja i usuwanie wpisów. |
+| Konto | Logowanie, rejestracja, zmiana hasła w ustawieniach i odzyskiwanie dostępu. |
 | API JSON | Pobieranie i wyszukiwanie projektów oraz zadań z bazy. |
 
 ## Tech stack
@@ -68,9 +68,10 @@ Compose czeka na gotowość PostgreSQL, uruchamia usługę `migrate`, a po jej
 poprawnym zakończeniu uruchamia PHP. Migracje dotyczą zarówno nowej bazy,
 jak i istniejącego wolumenu. Pierwsze dwa skrypty tworzą tabele `projects`
 i `users`, jeżeli jeszcze ich brakuje, zachowując dotychczasowe rekordy.
-Kolejne migracje tworzą tabelę `tasks` i jednorazowo dodają trzy przykładowe
-projekty oraz siedem zadań. Przykłady są widoczne w widokach **Projekty**
-i **Moje zadania**.
+Po wykonaniu migracji nowa baza jest gotowa do dodawania własnych danych.
+Migracja `11-remove-demo-data.sql` rozpoznaje rekordy demonstracyjne po czasie
+transakcji zapisanym w historii migracji. Zachowuje projekty zmienione
+po utworzeniu lub powiązane z własnymi zadaniami albo członkami zespołu.
 
 Tabela `schema_migrations` zapisuje nazwę pliku, sumę SHA-256 i datę wykonania.
 Każda migracja oraz jej wpis w historii są zapisywane w jednej transakcji.
@@ -108,7 +109,7 @@ erDiagram
         bigint id PK
         bigint project_id FK "NULL, ON DELETE SET NULL"
         varchar_150 title "NOT NULL"
-        varchar_20 status "pending, active, done"
+        varchar_20 status "pending, active, review, blocked, done"
         date due_date "NULL"
         timestamptz created_at "NOT NULL"
     }
@@ -117,19 +118,30 @@ erDiagram
 Konfigurację odczytuje `config.php`. `src/Database.php` tworzy PDO,
 `src/repositories/ProjectRepository.php` wykonuje SQL, a `src/models/Project.php`
 reprezentuje rekord. Router korzysta z fabryki kontrolerów zdefiniowanej
-w `public/index.php`, która przekazuje gotowe repozytorium.
+w `public/index.php`, która przekazuje gotowe repozytorium. Definicje tras i wymagania dostępu są w `src/routes.php`.
 
-Formularz `/projects/new` zapisuje nazwę, opis i status. Lista oraz szczegóły
-odczytują projekty z bazy. Edycja i usuwanie są dostępne na stronie projektu.
+Formularz `/projects/new` zapisuje dane projektu, klienta, kierownika, zespół,
+priorytet i harmonogram. Projekt otrzymuje sześciocyfrowy kod i może mieć od
+1 do 10 etapów z własnymi terminami. Domyślnie ma pięć etapów. Formularze
+obszaru roboczego mają wspólne listy rozwijane i kalendarze ProjectHub w jasnym
+i ciemnym motywie. Bez JavaScriptu działają standardowe pola przeglądarki.
+
+Kliknięcie dowolnego miejsca na karcie otwiera szczegóły projektu. Lista
+umożliwia wyszukiwanie po nazwie, kodzie, kliencie lub kierowniku oraz
+filtrowanie po statusie. Edycja i usuwanie są dostępne na stronie projektu.
+Tablica Kanban każdego etapu ma pięć kolumn: Do zrobienia, W toku,
+Do weryfikacji, Zablokowane i Zakończone.
 Formularze modyfikujące dane korzystają z tokenu CSRF i przekierowania HTTP 303
 po udanym zapisie. Odpowiedź API `GET /api/projects` oraz
 `POST /api/projects/search` również korzysta z bazy. Pole JSON `name` zachowuje
 nazwę projektu, `statusCode` zawiera kod statusu. `progress` ma wartość `100`
 dla ukończonego projektu i `null` dla pozostałych statusów.
 
-Formularz `/tasks/new` zapisuje zadanie, a lista `/tasks`, szczegóły projektu i
-API zadań odczytują je z tej samej tabeli. Usunięcie projektu odpina jego
-zadania od projektu. Nadal można je znaleźć na liście zadań.
+Formularz `/tasks/new` zapisuje zadanie. Lista `/tasks` pokazuje zadania
+przypisane do zalogowanej osoby. Przełącznik **Wszystkie zadania** otwiera
+`/tasks?scope=all`, gdzie są też zadania bez przypisania. Tablice projektów
+i API obejmują zadania zespołu. Po usunięciu projektu jego zadania zachowują
+się na liście wszystkich zadań.
 
 ### Sprawdzenie laboratorium
 
@@ -161,71 +173,106 @@ zadania od projektu. Nadal można je znaleźć na liście zadań.
 ```text
 ProjectHub/
 ├── database/
-│   ├── 01-create-projects.sql       # Tabela projects, ograniczenia i indeksy
-│   ├── 02-create-users.sql          # Tabela użytkowników i unikalny e-mail
-│   ├── 03-create-tasks.sql          # Zadania i ich powiązanie z projektami
-│   ├── 04-seed-example-projects-and-tasks.sql # Przykładowe projekty i zadania
-│   └── migrate.php                  # Wersjonowanie i wykonywanie migracji
+│   ├── 01-create-projects.sql
+│   ├── 02-create-users.sql
+│   ├── 03-create-tasks.sql
+│   ├── 04-seed-example-projects-and-tasks.sql
+│   ├── 05-create-password-reset-tokens.sql
+│   ├── 06-add-project-stages-and-team.sql
+│   ├── 07-seed-kanban-tasks.sql
+│   ├── 08-create-time-entries.sql
+│   ├── 09-create-announcements.sql
+│   ├── 10-expand-project-planning.sql
+│   ├── 11-remove-demo-data.sql
+│   └── migrate.php
 ├── docker/
 │   ├── db/
-│   │   └── Dockerfile               # Obraz PostgreSQL 17
+│   │   └── Dockerfile
 │   ├── nginx/
-│   │   ├── Dockerfile               # Obraz serwera HTTP
-│   │   └── nginx.conf               # Obsługa żądań i przekazywanie ich do PHP
+│   │   ├── Dockerfile
+│   │   └── nginx.conf
 │   └── php/
-│       └── Dockerfile               # PHP 8.3-FPM i rozszerzenia, w tym pdo_pgsql
+│       └── Dockerfile
 ├── public/
 │   ├── css/
-│   │   ├── style.css                # Style wspólne, motywy i formularze kont
-│   │   └── workspace.css            # Układ panelu i style modułów aplikacji
+│   │   ├── style.css
+│   │   ├── workspace.css
+│   │   └── workspace-pickers.css
+│   ├── icons/
+│   │   └── workspace.svg
 │   ├── js/
-│   │   └── theme.js                 # Przełączanie i zapamiętywanie motywu
+│   │   ├── login-intro.js
+│   │   ├── project-kanban.js
+│   │   ├── project-stages.js
+│   │   ├── task-filters.js
+│   │   ├── task-project-options.js
+│   │   ├── theme.js
+│   │   ├── workspace-account.js
+│   │   ├── workspace-editor.js
+│   │   ├── workspace-pickers.js
+│   │   └── workspace-sidebar.js
 │   ├── views/
-│   │   ├── layout.html.php          # Wspólny szablon strony i nawigacja
-│   │   ├── home.html.php            # Strona startowa
-│   │   ├── dashboard.html.php       # Panel główny
-│   │   ├── projects.html.php        # Lista projektów z bazy
-│   │   ├── project.html.php         # Szczegóły i akcje projektu
-│   │   ├── project-create.html.php  # Formularz tworzenia i edycji projektu
-│   │   ├── tasks.html.php           # Lista zadań
-│   │   ├── task-create.html.php     # Formularz nowego zadania
-│   │   ├── task-list.html.php       # Wspólna lista zadań dla widoków
-│   │   ├── time.html.php            # Sesja i historia czasu pracy
-│   │   ├── login.html.php           # Formularz logowania
-│   │   ├── register.html.php        # Formularz rejestracji
-│   │   ├── not-found.html.php       # Strona błędu 404
-│   │   └── server-error.html.php    # Komunikat błędu serwera
-│   └── index.php                    # Punkt wejścia, trasy i składanie zależności
+│   │   ├── partials/
+│   │   │   ├── csrf-field.html.php
+│   │   │   ├── editor-actions.html.php
+│   │   │   └── editor-header.html.php
+│   │   ├── dashboard.html.php
+│   │   ├── forgot-password.html.php
+│   │   ├── layout.html.php
+│   │   ├── login.html.php
+│   │   ├── not-found.html.php
+│   │   ├── project-board.html.php
+│   │   ├── project-create.html.php
+│   │   ├── project.html.php
+│   │   ├── projects.html.php
+│   │   ├── register.html.php
+│   │   ├── reset-password.html.php
+│   │   ├── server-error.html.php
+│   │   ├── settings.html.php
+│   │   ├── task-create.html.php
+│   │   ├── task-list.html.php
+│   │   ├── tasks.html.php
+│   │   ├── theme-toggle.html.php
+│   │   ├── time-entry-form.html.php
+│   │   ├── time.html.php
+│   │   └── workspace-discard.html.php
+│   └── index.php
 ├── src/
 │   ├── controllers/
-│   │   ├── AppController.php        # Wspólne renderowanie widoków
-│   │   ├── DefaultController.php    # Strona startowa i strony błędów
-│   │   ├── DashboardController.php  # Panel główny i widok czasu pracy
-│   │   ├── ProjectController.php    # Obsługa formularzy i CRUD projektów
-│   │   ├── TaskController.php       # Lista i formularz zadań
-│   │   ├── AuthController.php       # Trasy logowania i rejestracji
-│   │   └── WorkspaceApiController.php # Odpowiedzi JSON i wyszukiwanie
+│   │   ├── AppController.php
+│   │   ├── AuthController.php
+│   │   ├── DashboardController.php
+│   │   ├── DefaultController.php
+│   │   ├── ProjectController.php
+│   │   ├── TaskController.php
+│   │   ├── TimeEntryController.php
+│   │   └── WorkspaceApiController.php
 │   ├── models/
-│   │   ├── Project.php              # Dane projektu, typy i walidacja
-│   │   ├── Task.php                 # Dane i statusy zadania
-│   │   └── User.php                 # Dane konta użytkownika
+│   │   ├── Project.php
+│   │   ├── Task.php
+│   │   ├── TimeEntry.php
+│   │   └── User.php
 │   ├── repositories/
-│   │   ├── ProjectRepository.php    # Zapis i odczyt projektów
-│   │   ├── TaskRepository.php       # Zapis i odczyt zadań
-│   │   └── UserRepository.php       # Zapis i odczyt użytkowników
-│   └── Database.php                 # Tworzenie połączenia PDO
-├── .env                             # Lokalna konfiguracja usług, ignorowana przez Git
-├── .gitignore                       # Reguły wykluczania plików
-├── config.php                       # Odczyt konfiguracji połączenia ze środowiska
-├── docker-compose.yaml              # Usługi, sieć i trwały wolumen PostgreSQL
-├── Routing.php                      # Dopasowanie metody HTTP i adresu do kontrolera
-└── README.md
+│   │   ├── AnnouncementRepository.php
+│   │   ├── ProjectRepository.php
+│   │   ├── TaskRepository.php
+│   │   ├── TimeEntryRepository.php
+│   │   └── UserRepository.php
+│   ├── Database.php
+│   ├── PasswordResetMailer.php
+│   └── routes.php
+├── .gitignore
+├── config.php
+├── docker-compose.yaml
+├── README.md
+└── Routing.php
 ```
 
-Żądanie trafia do `public/index.php`, gdzie router wybiera kontroler.
-Kontroler projektów korzysta z repozytorium, które wykonuje zapytania przez
-PDO i zwraca obiekty `Project`. Widoki otrzymują gotowe dane do wyświetlenia,
-a endpointy API udostępniają je w formacie JSON.
+- `public/` zawiera punkt wejścia, style, skrypty i ikony. Szablony PHP są w `public/views/`, a wspólne fragmenty formularzy w `public/views/partials/`.
+- `src/` zawiera kontrolery, modele i repozytoria. `src/routes.php` definiuje trasy, a `Routing.php` dopasowuje żądania do kontrolerów.
+- `database/` zawiera migracje SQL i skrypt, który uruchamia je w kolejności.
+- `docker/` zawiera obrazy usług i konfigurację Nginx. Serwisy łączy `docker-compose.yaml`.
+- Lokalny plik `.env` zawiera ustawienia usług. Git go ignoruje.
 
 ## Zasady developmentu
 

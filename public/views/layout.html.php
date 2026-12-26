@@ -27,11 +27,13 @@
             document.documentElement.dataset.theme = theme;
         })();
     </script>
-    <link rel="stylesheet" href="/css/style.css">
+    <?php $styleCssVersion = substr(hash_file('sha256', dirname(__DIR__) . '/css/style.css'), 0, 12); ?>
+    <link rel="stylesheet" href="/css/style.css?v=<?= $styleCssVersion ?>">
     <?php if (isset($workspaceSection)): ?>
         <?php $workspaceCssVersion = substr(hash_file('sha256', dirname(__DIR__) . '/css/workspace.css'), 0, 12); ?>
         <link rel="stylesheet" href="/css/workspace.css?v=<?= $workspaceCssVersion ?>">
         <script src="/js/workspace-sidebar.js" defer></script>
+        <script src="/js/workspace-account.js" defer></script>
         <?php if ($workspaceSection === '/tasks'): ?>
             <script src="/js/task-filters.js" defer></script>
         <?php endif; ?>
@@ -50,7 +52,10 @@
             '/time' => ['Mój czas', 'clock'],
             '/tasks' => ['Moje zadania', 'check-circle'],
         ];
-        [$sectionLabel, $sectionIcon] = $navigation[$workspaceSection];
+        $sectionLabel = $workspaceSection === '/settings' ? 'Ustawienia' : $navigation[$workspaceSection][0];
+        $sectionTitleTag = in_array($template, ['dashboard', 'projects', 'time', 'tasks', 'settings'], true)
+            ? 'h1'
+            : 'span';
         ?>
         <aside class="workspace-sidebar">
             <a class="workspace-skip" href="#workspace-content">Przejdź do treści</a>
@@ -73,21 +78,23 @@
         </aside>
         <div class="workspace-body">
             <header class="workspace-topbar">
-                <div class="workspace-breadcrumb">
-                    <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#<?= $sectionIcon ?>"/></svg>
-                    <span>Obszar roboczy</span>
-                    <span class="workspace-breadcrumb-divider" aria-hidden="true">/</span>
-                    <strong><?= $sectionLabel ?></strong>
-                </div>
-                <div class="workspace-actions">
-                    <?php if (isset($_SESSION['user_id'])): ?>
-                        <form action="/logout" method="post">
-                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
-                            <button type="submit" class="workspace-action workspace-action--secondary">Wyloguj się</button>
-                        </form>
-                    <?php endif; ?>
-                    <?php require __DIR__ . '/theme-toggle.html.php'; ?>
-                </div>
+                <<?= $sectionTitleTag ?> class="workspace-topbar-title"><?= $sectionLabel ?></<?= $sectionTitleTag ?>>
+                <?php if (isset($_SESSION['user_id'])): ?>
+                    <details class="workspace-account">
+                        <summary class="workspace-action workspace-action--secondary">
+                            <svg class="workspace-glyph" aria-hidden="true"><use href="/icons/workspace.svg#tool"/></svg>
+                            Ustawienia
+                            <svg class="workspace-glyph workspace-account-chevron" aria-hidden="true"><use href="/icons/workspace.svg#chevron"/></svg>
+                        </summary>
+                        <div class="workspace-account-panel">
+                            <a class="workspace-action workspace-action--secondary" href="/settings"<?= $workspaceSection === '/settings' ? ' aria-current="page"' : '' ?>>Ustawienia</a>
+                            <form action="/logout" method="post">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                                <button type="submit" class="workspace-action workspace-action--danger">Wyloguj się</button>
+                            </form>
+                        </div>
+                    </details>
+                <?php endif; ?>
             </header>
             <div id="workspace-content" tabindex="-1"><?= $content ?></div>
         </div>

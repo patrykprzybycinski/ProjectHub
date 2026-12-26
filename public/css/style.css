@@ -140,6 +140,23 @@ body:has(> .home-card) {
     font-size: clamp(1.75rem, 5vw, 2.25rem);
 }
 
+.auth-message--error {
+    margin: 0 0 1.25rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #f3b4ba;
+    border-radius: 0.5rem;
+    background: #fff1f2;
+    color: #912230;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+html[data-theme="dark"] .auth-message--error {
+    border-color: #995460;
+    background: #3a222b;
+    color: #ffbcc5;
+}
+
 .auth-form,
 .auth-field {
     display: grid;
@@ -202,4 +219,243 @@ body:has(> .home-card) {
 
 .auth-footer a:hover {
     text-decoration-thickness: 0.125em;
+}
+
+.auth-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 1.5rem;
+    background:
+        radial-gradient(circle at 50% 38%, rgb(45 102 236 / 38%), transparent 31%),
+        radial-gradient(circle at 15% 80%, rgb(45 102 236 / 18%), transparent 28%),
+        #0d1930;
+    color: #f7faff;
+    animation: auth-intro-exit 2.5s ease-in-out both;
+}
+
+.auth-intro-skip {
+    position: absolute;
+    top: max(1.25rem, env(safe-area-inset-top));
+    right: max(1.25rem, env(safe-area-inset-right));
+    z-index: 1;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 10%);
+    color: #f7faff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.auth-intro-skip:hover {
+    background: rgb(255 255 255 / 20%);
+}
+
+.auth-intro-scene {
+    position: relative;
+    display: grid;
+    width: 13rem;
+    height: 13rem;
+    place-items: center;
+}
+
+.auth-intro-orbit {
+    position: absolute;
+    inset: 0.75rem;
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 50%;
+    opacity: 0;
+    animation: auth-intro-orbit 1.4s 0.2s ease-out both;
+}
+
+.auth-intro-orbit::before,
+.auth-intro-orbit::after {
+    content: "";
+    position: absolute;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: var(--color-primary);
+}
+
+.auth-intro-orbit::before {
+    top: 0.75rem;
+    right: 1.5rem;
+}
+
+.auth-intro-orbit::after {
+    bottom: 1.25rem;
+    left: 1rem;
+    opacity: 0.55;
+}
+
+.auth-intro-mark {
+    position: relative;
+    display: grid;
+    width: 5.5rem;
+    height: 5.5rem;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.45rem;
+    padding: 0.8rem;
+    border-radius: 1.3rem;
+    background: #2563eb;
+    box-shadow: 0 1.5rem 5rem rgb(0 0 0 / 35%), 0 0 3rem rgb(80 146 255 / 35%);
+    animation: auth-intro-mark 0.8s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.auth-intro-tile {
+    border: 2px solid #fff;
+    border-radius: 0.25rem;
+    animation: auth-intro-tile 0.65s cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+}
+
+.auth-intro-tile--one {
+    --tile-x: -4rem;
+    --tile-y: -3rem;
+    animation-delay: 0.05s;
+}
+
+.auth-intro-tile--two {
+    --tile-x: 4rem;
+    --tile-y: -3rem;
+    animation-delay: 0.17s;
+}
+
+.auth-intro-tile--three {
+    --tile-x: -4rem;
+    --tile-y: 3rem;
+    animation-delay: 0.29s;
+}
+
+.auth-intro-tile--four {
+    --tile-x: 4rem;
+    --tile-y: 3rem;
+    animation-delay: 0.41s;
+}
+
+.auth-intro-copy {
+    text-align: center;
+    animation: auth-intro-copy 0.65s 1s ease-out both;
+}
+
+.auth-intro-copy strong {
+    font-size: clamp(2rem, 6vw, 3rem);
+    letter-spacing: -0.06em;
+}
+
+.auth-intro-copy p {
+    margin: 0.3rem 0 0;
+    opacity: 0.75;
+}
+
+.auth-intro-progress {
+    width: min(13rem, 60vw);
+    height: 0.2rem;
+    margin-top: 1.5rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 24%);
+}
+
+.auth-intro-progress span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--color-primary);
+    transform-origin: left;
+    animation: auth-intro-progress 2.2s ease-in-out both;
+}
+
+body:has(> .auth-intro) > .auth-card {
+    animation: auth-card-arrive 0.65s 2.5s both;
+}
+
+@keyframes auth-intro-tile {
+    from {
+        opacity: 0;
+        transform: translate(var(--tile-x), var(--tile-y)) rotate(25deg) scale(0.45);
+    }
+    to {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0) scale(1);
+    }
+}
+
+@keyframes auth-intro-mark {
+    from {
+        transform: scale(0.8) rotate(-12deg);
+    }
+    to {
+        transform: scale(1) rotate(0);
+    }
+}
+
+@keyframes auth-intro-orbit {
+    from {
+        opacity: 0;
+        transform: rotate(-35deg) scale(0.7);
+    }
+    to {
+        opacity: 0.8;
+        transform: rotate(20deg) scale(1);
+    }
+}
+
+@keyframes auth-intro-copy {
+    from {
+        opacity: 0;
+        transform: translateY(0.8rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes auth-intro-progress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes auth-intro-exit {
+    0%, 74% {
+        opacity: 1;
+        visibility: visible;
+    }
+    100% {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+@keyframes auth-card-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(1rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-intro {
+        display: none;
+    }
+
+    body:has(> .auth-intro) > .auth-card {
+        animation: none;
+    }
 }

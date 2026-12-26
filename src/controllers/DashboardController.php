@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/AppController.php';
-require_once dirname(__DIR__) . '/models/TimeEntry.php';
 require_once dirname(__DIR__) . '/repositories/AnnouncementRepository.php';
 
 final class DashboardController extends AppController
@@ -22,8 +21,7 @@ final class DashboardController extends AppController
 
     public function publishAnnouncement(): void
     {
-        $token = $_POST['csrf_token'] ?? null;
-        if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        if (!$this->validCsrf()) {
             http_response_code(403);
             $this->dashboard(error: 'Formularz wygasł. Spróbuj ponownie.');
             return;
@@ -51,7 +49,7 @@ final class DashboardController extends AppController
 
     private function dashboard(string $title = '', string $message = '', ?string $error = null): void
     {
-        $today = TimeEntry::today();
+        $today = $this->today();
         $date = $today->format('Y-m-d');
         $this->render('dashboard', [
             'pageTitle' => 'Panel główny',

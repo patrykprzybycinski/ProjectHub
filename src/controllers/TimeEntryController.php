@@ -17,7 +17,7 @@ final class TimeEntryController extends AppController
         $this->render('time', [
             'pageTitle' => 'Mój czas',
             'workspaceSection' => '/time',
-            'totals' => $this->entries->totals($userId, TimeEntry::today()),
+            'totals' => $this->entries->totals($userId, $this->today()),
             'entries' => $this->entries->findAll($userId),
         ]);
     }
@@ -77,7 +77,7 @@ final class TimeEntryController extends AppController
         $description = $values['description'];
         $length = preg_match_all('/./us', $description);
         $error = match (true) {
-            !$this->isValidDate($date) || $date > TimeEntry::today()->format('Y-m-d') => 'Podaj dzisiejszą lub wcześniejszą datę pracy.',
+            !$this->isValidDate($date) || $date > $this->today()->format('Y-m-d') => 'Podaj dzisiejszą lub wcześniejszą datę pracy.',
             $hours < 0 || $hours > 24 || $minutes < 0 || $minutes > 59
                 || $hours * 60 + $minutes < 1 || $hours * 60 + $minutes > 1440 => 'Wpisz czas od 1 minuty do 24 godzin.',
             $length === false || $length === 0 || $length > 2000 || str_contains($description, "\0") => 'Wpisz opis pracy od 1 do 2000 znaków.',
@@ -120,7 +120,7 @@ final class TimeEntryController extends AppController
 
     private function form(?int $id = null, array $values = [], ?string $error = null, bool $deleting = false): void
     {
-        $today = TimeEntry::today()->format('Y-m-d');
+        $today = $this->today()->format('Y-m-d');
         $this->render('time-entry-form', [
             'pageTitle' => $deleting ? 'Usunąć wpis?' : ($id === null ? 'Zaloguj czas' : 'Edytuj wpis'),
             'workspaceSection' => '/time',
@@ -134,8 +134,7 @@ final class TimeEntryController extends AppController
 
     private function verifyCsrf(): bool
     {
-        $token = $_POST['csrf_token'] ?? null;
-        if (is_string($token) && hash_equals($_SESSION['csrf_token'], $token)) {
+        if ($this->validCsrf()) {
             return true;
         }
         http_response_code(403);

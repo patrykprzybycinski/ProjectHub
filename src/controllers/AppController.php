@@ -4,6 +4,18 @@ declare(strict_types=1);
 
 abstract class AppController
 {
+    protected function validCsrf(): bool
+    {
+        $token = $_POST['csrf_token'] ?? null;
+        $expected = $_SESSION['csrf_token'] ?? null;
+        return is_string($token) && is_string($expected) && hash_equals($expected, $token);
+    }
+
+    protected function today(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('today', new DateTimeZone('Europe/Warsaw'));
+    }
+
     protected function isValidDate(string $date): bool
     {
         return preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $date, $parts) === 1
@@ -12,7 +24,8 @@ abstract class AppController
 
     protected function render(string $template, array $variables = []): void
     {
-        $templatePath = dirname(__DIR__, 2) . '/public/views/' . $template . '.html.php';
+        $viewDirectory = dirname(__DIR__, 2) . '/public/views';
+        $templatePath = $viewDirectory . '/' . $template . '.html.php';
 
         if (!is_file($templatePath)) {
             throw new \RuntimeException('View not found: ' . $template);
@@ -28,6 +41,6 @@ abstract class AppController
             ob_end_clean();
         }
 
-        require __DIR__ . '/../../public/views/layout.html.php';
+        require $viewDirectory . '/layout.html.php';
     }
 }

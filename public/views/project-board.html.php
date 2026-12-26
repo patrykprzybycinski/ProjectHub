@@ -2,10 +2,9 @@
 $projectUrl = '/projects/' . $project->getId();
 $boardUrl = $projectUrl . '/stages/' . $stage;
 $newTaskUrl = '/tasks/new?project_id=' . $project->getId() . '&amp;stage=' . $stage . '&amp;from_board=1';
-$csrfToken = htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8');
 $taskCount = array_sum(array_map('count', $columns));
 $doneCount = count($columns['done']);
-$today = new DateTimeImmutable('today');
+$stageDueDate = $stages[$stage]['dueDate'];
 ?>
 <main class="workspace-main workspace-kanban">
     <a class="workspace-back" href="<?= $projectUrl ?>">
@@ -14,8 +13,13 @@ $today = new DateTimeImmutable('today');
     </a>
     <header class="workspace-heading workspace-board-heading">
         <div>
-            <h1><?= htmlspecialchars($stages[$stage], ENT_QUOTES, 'UTF-8') ?></h1>
-            <p class="workspace-meta"><strong data-kanban-progress><?= $doneCount ?> / <?= $taskCount ?></strong> ukończonych</p>
+            <h1><?= htmlspecialchars($stages[$stage]['name'], ENT_QUOTES, 'UTF-8') ?></h1>
+            <p class="workspace-meta">
+                <strong data-kanban-progress><?= $doneCount ?> / <?= $taskCount ?></strong> ukończonych
+                <?php if (isset($stageDueDate)): ?>
+                    · Termin etapu <time datetime="<?= $stageDueDate ?>"><?= (new DateTimeImmutable($stageDueDate))->format('d.m.Y') ?></time>
+                <?php endif; ?>
+            </p>
         </div>
         <a class="workspace-action" href="<?= $newTaskUrl ?>">
             <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg>
@@ -23,7 +27,7 @@ $today = new DateTimeImmutable('today');
         </a>
     </header>
     <nav class="workspace-stage-nav" aria-label="Etapy projektu">
-        <?php foreach ($stages as $position => $name): ?>
+        <?php foreach ($stages as $position => ['name' => $name]): ?>
             <a href="<?= $projectUrl ?>/stages/<?= $position ?>"<?= (int) $position === $stage ? ' aria-current="page"' : '' ?>><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></a>
         <?php endforeach; ?>
     </nav>
@@ -47,7 +51,7 @@ $today = new DateTimeImmutable('today');
                                 <details class="workspace-board-menu">
                                     <summary aria-label="Przenieś zadanie" title="Przenieś zadanie">···</summary>
                                     <form method="post" action="<?= $boardUrl ?>/tasks/<?= $task->id ?>/move" data-kanban-move>
-                                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                        <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                                         <?php foreach (Task::STATUSES as $target => $targetLabel): ?>
                                             <button type="submit" name="status" value="<?= $target ?>"<?= $target === $status ? ' hidden' : '' ?>><?= $targetLabel ?></button>
                                         <?php endforeach; ?>
@@ -60,7 +64,7 @@ $today = new DateTimeImmutable('today');
                                     <span><?= htmlspecialchars($assignee, ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
                                 <?php if ($task->dueDate !== null): ?>
-                                    <span class="workspace-board-date"<?= $task->dueDate < $today ? ' data-overdue' : '' ?>>
+                                    <span class="workspace-board-date"<?= $task->dueDate->format('Y-m-d') < $today ? ' data-overdue' : '' ?>>
                                         <svg class="workspace-glyph" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#calendar"/></svg>
                                         <time datetime="<?= $task->dueDate->format('Y-m-d') ?>" title="Termin <?= $task->dueDate->format('d.m.Y') ?>"><?= $task->dueDate->format('d.m') ?></time>
                                     </span>

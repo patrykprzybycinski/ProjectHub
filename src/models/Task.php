@@ -7,6 +7,8 @@ final readonly class Task
     public const STATUSES = [
         'pending' => 'Do zrobienia',
         'active' => 'W toku',
+        'review' => 'Do weryfikacji',
+        'blocked' => 'Zablokowane',
         'done' => 'Zakończone',
     ];
 

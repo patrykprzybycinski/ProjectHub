@@ -1,11 +1,15 @@
 <?php
 $taskCount = count($tasks);
 $finishedTasks = count(array_filter($tasks, static fn (Task $task): bool => $task->status === 'done'));
-$progress = $taskCount > 0 ? (int) round(100 * $finishedTasks / $taskCount) : null;
+$progress = Project::taskProgress($finishedTasks, $taskCount);
 $stageCounts = array_fill_keys(array_keys($stages), 0);
+$stageDone = $stageCounts;
 foreach ($tasks as $task) {
     if (isset($stageCounts[$task->stage])) {
         $stageCounts[$task->stage]++;
+        if ($task->status === 'done') {
+            $stageDone[$task->stage]++;
+        }
     }
 }
 ?>
@@ -23,10 +27,14 @@ foreach ($tasks as $task) {
 
     <header class="workspace-heading">
         <div>
+            <span class="project-code">#<?= $project->code ?></span>
             <h1><?= htmlspecialchars($project->getTitle(), ENT_QUOTES, 'UTF-8') ?></h1>
             <p class="workspace-description"><?= nl2br(htmlspecialchars($project->getDescription() ?? 'Brak opisu.', ENT_QUOTES, 'UTF-8')) ?></p>
         </div>
-        <span class="workspace-badge workspace-badge--<?= $project->getState() ?>"><?= $project->getStatusLabel() ?></span>
+        <div class="project-list-badges">
+            <span class="workspace-badge workspace-badge--<?= $project->getState() ?>"><?= $project->getStatusLabel() ?></span>
+            <span class="workspace-badge project-priority" data-priority="<?= $project->priority ?>"><?= Project::PRIORITIES[$project->priority] ?> priorytet</span>
+        </div>
     </header>
 
     <?php if ($progress !== null): ?>
@@ -43,11 +51,20 @@ foreach ($tasks as $task) {
     <section class="workspace-section" aria-labelledby="project-stages">
         <h2 id="project-stages">Etapy projektu</h2>
         <div class="workspace-stages">
-            <?php foreach ($stages as $position => $name): ?>
+            <?php foreach ($stages as $position => ['name' => $name, 'dueDate' => $stageDueDate]): ?>
                 <a class="workspace-card workspace-stage" href="/projects/<?= $project->getId() ?>/stages/<?= $position ?>">
                     <span class="workspace-meta">Etap <?= $position ?></span>
                     <strong><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></strong>
-                    <span class="workspace-meta">Zadania: <?= $stageCounts[$position] ?></span>
+                    <span class="workspace-meta"><?= $stageDone[$position] ?> / <?= $stageCounts[$position] ?> zadań ukończonych</span>
+                    <?php if (isset($stageDueDate)): ?>
+                        <?php $stageOverdue = $stageDueDate < $today && $stageDone[$position] < $stageCounts[$position]; ?>
+                        <span class="workspace-meta<?= $stageOverdue ? ' workspace-overdue' : '' ?>">
+                            Termin <time datetime="<?= $stageDueDate ?>"><?= (new DateTimeImmutable($stageDueDate))->format('d.m.Y') ?></time>
+                            <?= $stageOverdue ? ' · Po terminie' : '' ?>
+                        </span>
+                    <?php else: ?>
+                        <span class="workspace-meta">Bez terminu</span>
+                    <?php endif; ?>
                 </a>
             <?php endforeach; ?>
         </div>
@@ -72,6 +89,14 @@ foreach ($tasks as $task) {
         <div class="workspace-card workspace-project-info">
             <dl class="project-metadata">
                 <div>
+                    <dt>Klient</dt>
+                    <dd><?= htmlspecialchars($project->client ?? 'Nieprzypisany', ENT_QUOTES, 'UTF-8') ?></dd>
+                </div>
+                <div>
+                    <dt>Kierownik</dt>
+                    <dd><?= htmlspecialchars($members[$project->managerId] ?? 'Nieprzypisany', ENT_QUOTES, 'UTF-8') ?></dd>
+                </div>
+                <div>
                     <dt>Rozpoczęcie</dt>
                     <dd><?= $project->startDate === null ? 'Nieustalone' : (new DateTimeImmutable($project->startDate))->format('d.m.Y') ?></dd>
                 </div>
@@ -89,7 +114,7 @@ foreach ($tasks as $task) {
                 </div>
             </dl>
             <form method="post" action="/projects/<?= $project->getId() ?>/delete">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <button class="workspace-action workspace-action--danger" type="submit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#trash"/></svg> Usuń projekt</button>
             </form>
         </div>

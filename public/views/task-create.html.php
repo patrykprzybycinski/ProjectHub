@@ -1,16 +1,17 @@
+<?php
+$editorIcon = 'check-circle';
+$submitLabel = $taskId === null ? 'Dodaj zadanie' : 'Zapisz zmiany';
+$destructiveAction = false;
+?>
 <main>
     <dialog class="workspace-editor" aria-labelledby="editor-title" data-workspace-editor<?= $error !== null ? ' data-editor-unsaved' : '' ?> open>
-        <form method="post" action="<?= $taskId === null ? '/tasks' : '/tasks/' . $taskId . '/update' ?><?= $fromBoard ? '?from_board=1' : '' ?>" data-task-project-form>
-            <header class="workspace-editor-header">
-                <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" aria-hidden="true"><use href="/icons/workspace.svg#check-circle"/></svg></span>
-                <h1 id="editor-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
-                <a class="workspace-editor-close" href="<?= $returnUrl ?>" data-editor-cancel aria-label="Zamknij formularz">×</a>
-            </header>
+        <form method="post" action="<?= $taskId === null ? '/tasks' : '/tasks/' . $taskId . '/update' ?><?= $fromBoard ? '?from_board=1' : (($_GET['scope'] ?? null) === 'all' ? '?scope=all' : '') ?>" data-task-project-form>
+            <?php require __DIR__ . '/partials/editor-header.html.php'; ?>
             <div class="workspace-editor-body">
                 <?php if ($error !== null): ?>
                     <p class="workspace-form-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
                 <?php endif; ?>
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <div class="workspace-field">
                     <label for="title">Tytuł zadania</label>
                     <input id="title" name="title" type="text" maxlength="150" required autofocus value="<?= htmlspecialchars($values['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
@@ -59,10 +60,7 @@
                     </div>
                 </div>
             </div>
-            <footer class="workspace-editor-actions">
-                <a class="workspace-action workspace-action--secondary" href="<?= $returnUrl ?>" data-editor-cancel>Anuluj</a>
-                <button class="workspace-action" type="submit"><?= $taskId === null ? 'Dodaj zadanie' : 'Zapisz zmiany' ?></button>
-            </footer>
+            <?php require __DIR__ . '/partials/editor-actions.html.php'; ?>
         </form>
     </dialog>
     <script src="/js/task-project-options.js" defer></script>

@@ -1,18 +1,6 @@
+<?php $scrollAnnouncements = count($announcements) >= 3; ?>
 <main class="workspace-main workspace-dashboard">
-    <section aria-labelledby="upcoming-tasks">
-        <div class="workspace-heading workspace-heading--compact">
-            <h2 id="upcoming-tasks">Najbliższe terminy zadań</h2>
-            <a class="workspace-meta" href="/tasks">Wszystkie zadania</a>
-        </div>
-        <?php if ($upcomingTasks === []): ?>
-            <p class="workspace-card workspace-empty">Brak nadchodzących terminów.</p>
-        <?php else: ?>
-            <?php $tasks = $upcomingTasks; $showTaskProject = true; ?>
-            <?php require __DIR__ . '/task-list.html.php'; ?>
-        <?php endif; ?>
-    </section>
-
-    <section class="workspace-section workspace-card dashboard-announcements" aria-labelledby="announcements">
+    <section class="workspace-card dashboard-announcements" aria-labelledby="announcements">
         <div class="workspace-heading workspace-heading--compact">
             <h2 id="announcements">
                 <span class="workspace-icon"><svg class="workspace-glyph" aria-hidden="true"><use href="/icons/workspace.svg#megaphone"/></svg></span>
@@ -29,7 +17,7 @@
                 <?php if ($announcementError !== null): ?>
                     <p class="workspace-form-error" role="alert"><?= htmlspecialchars($announcementError, ENT_QUOTES, 'UTF-8') ?></p>
                 <?php endif; ?>
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <div class="workspace-field">
                     <label for="announcement-title">Tytuł</label>
                     <input id="announcement-title" name="title" maxlength="120" value="<?= htmlspecialchars($announcementTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" required>
@@ -42,7 +30,7 @@
             </form>
         </details>
 
-        <ul class="workspace-list">
+        <ul class="workspace-list<?= $scrollAnnouncements ? ' dashboard-announcement-list--scrollable' : '' ?>"<?= $scrollAnnouncements ? ' tabindex="0" aria-labelledby="announcements"' : '' ?>>
             <?php if ($announcements === []): ?>
                 <li class="workspace-empty">Nie ma jeszcze ogłoszeń.</li>
             <?php endif; ?>
@@ -55,6 +43,19 @@
                 </li>
             <?php endforeach; ?>
         </ul>
+    </section>
+
+    <section class="workspace-section" aria-labelledby="upcoming-tasks">
+        <div class="workspace-heading workspace-heading--compact">
+            <h2 id="upcoming-tasks">Najbliższe terminy zadań</h2>
+            <a class="workspace-meta" href="/tasks?scope=all">Wszystkie zadania</a>
+        </div>
+        <?php if ($upcomingTasks === []): ?>
+            <p class="workspace-card workspace-empty">Brak nadchodzących terminów.</p>
+        <?php else: ?>
+            <?php $tasks = $upcomingTasks; $showTaskProject = true; ?>
+            <?php require __DIR__ . '/task-list.html.php'; ?>
+        <?php endif; ?>
     </section>
 
     <div class="workspace-section workspace-split">

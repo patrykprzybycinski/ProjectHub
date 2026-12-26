@@ -18,19 +18,29 @@ final class TaskRepository
     }
 
     /** @return list<Task> */
-    public function findAll(?int $projectId = null, ?int $stage = null): array
+    public function findAll(?int $projectId = null, ?int $stage = null, ?int $assigneeId = null, ?string $title = null): array
     {
-        $sql = self::SELECT_TASKS;
+        $filters = [];
         $parameters = [];
         if ($projectId !== null) {
-            $sql .= ' WHERE tasks.project_id = :project_id';
+            $filters[] = 'tasks.project_id = :project_id';
             $parameters['project_id'] = $projectId;
             if ($stage !== null) {
-                $sql .= ' AND tasks.stage = :stage';
+                $filters[] = 'tasks.stage = :stage';
                 $parameters['stage'] = $stage;
             }
         }
-        $sql .= " ORDER BY (tasks.status = 'done'), tasks.due_date NULLS LAST, tasks.id DESC";
+        if ($assigneeId !== null) {
+            $filters[] = 'tasks.assignee_id = :assignee_id';
+            $parameters['assignee_id'] = $assigneeId;
+        }
+        if ($title !== null) {
+            $filters[] = 'strpos(lower(tasks.title), lower(:title)) > 0';
+            $parameters['title'] = $title;
+        }
+        $sql = self::SELECT_TASKS
+            . ($filters === [] ? '' : ' WHERE ' . implode(' AND ', $filters))
+            . " ORDER BY (tasks.status = 'done'), tasks.due_date NULLS LAST, tasks.id DESC";
         $statement = $this->database->prepare($sql);
         $statement->execute($parameters);
 

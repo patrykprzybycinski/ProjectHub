@@ -16,11 +16,14 @@ final class TaskController extends AppController
 
     public function index(): void
     {
-        $tasks = $this->tasks->findAll();
+        $showAll = ($_GET['scope'] ?? null) === 'all';
+        $tasks = $this->tasks->findAll(assigneeId: $showAll ? null : $_SESSION['user_id']);
         $completedCount = count(array_filter($tasks, static fn (Task $task): bool => $task->status === 'done'));
         $firstTask = $tasks[0] ?? null;
         $this->render('tasks', [
-            'pageTitle' => 'Moje zadania',
+            'pageTitle' => $showAll ? 'Wszystkie zadania' : 'Moje zadania',
+            'showAll' => $showAll,
+            'today' => $this->today()->format('Y-m-d'),
             'workspaceSection' => '/tasks',
             'tasks' => $tasks,
             'completedCount' => $completedCount,
@@ -70,8 +73,7 @@ final class TaskController extends AppController
 
     private function save(?int $taskId = null): void
     {
-        $token = $_POST['csrf_token'] ?? null;
-        if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        if (!$this->validCsrf()) {
             http_response_code(403);
             $this->form(error: 'Formularz wygasł. Spróbuj ponownie.', taskId: $taskId);
             return;
@@ -101,7 +103,7 @@ final class TaskController extends AppController
                 => 'Tytuł zadania musi mieć od 1 do 150 znaków.',
             !isset(Task::STATUSES[$status]) => 'Wybierz prawidłowy status zadania.',
             $projectId === false => 'Wybierz istniejący projekt.',
-            $stage === false || ($stage !== null && (!isset(Project::DEFAULT_STAGES[$stage]) || $projectId === null))
+            $stage === false || ($stage !== null && ($projectId === null || $stage > Project::MAX_STAGES))
                 => 'Wybierz etap należący do projektu.',
             $assigneeId === false || ($assigneeId !== null && $projectId === null) => 'Wybierz osobę z zespołu projektu.',
             $dueDate !== '' && !$this->isValidDate($dueDate) => 'Podaj prawidłowy termin zadania.',
@@ -131,7 +133,7 @@ final class TaskController extends AppController
         }
         $returnUrl = ($_GET['from_board'] ?? null) === '1' && $projectId !== null
             ? '/projects/' . $projectId . '/stages/' . ($stage ?? 1)
-            : '/tasks';
+            : ($assigneeId === $_SESSION['user_id'] ? '/tasks' : '/tasks?scope=all');
         header('Location: ' . $returnUrl, true, 303);
     }
 
@@ -147,7 +149,7 @@ final class TaskController extends AppController
         $stage = $this->positiveId($values['stage'] ?? '');
         $returnUrl = $fromBoard && $projectId && $stage
             ? '/projects/' . $projectId . '/stages/' . $stage
-            : '/tasks';
+            : (($_GET['scope'] ?? null) === 'all' ? '/tasks?scope=all' : '/tasks');
         $this->render('task-create', [
             'pageTitle' => $taskId === null ? 'Nowe zadanie' : 'Edycja zadania',
             'workspaceSection' => '/tasks',

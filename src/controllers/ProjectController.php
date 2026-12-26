@@ -16,10 +16,18 @@ final class ProjectController extends AppController
 
     public function index(): void
     {
+        $search = $_GET['q'] ?? '';
+        $search = is_string($search) && preg_match('/\A[^\x00]{0,150}\z/u', $search) === 1 ? trim($search) : '';
+        $status = $_GET['status'] ?? '';
+        $status = is_string($status) && isset(Project::STATUSES[$status]) ? $status : '';
+
         $this->render('projects', [
             'pageTitle' => 'Projekty',
             'workspaceSection' => '/projects',
-            'projects' => $this->projects->findAll(),
+            'projectCards' => $this->projects->overview($search, $status),
+            'search' => $search,
+            'statusFilter' => $status,
+            'today' => $this->today()->format('Y-m-d'),
         ]);
     }
 
@@ -36,6 +44,7 @@ final class ProjectController extends AppController
             'project' => $project,
             'tasks' => $this->tasks->findAll($id),
             'stages' => $this->projects->stages($id),
+            'today' => $this->today()->format('Y-m-d'),
             'members' => $this->projects->members($id),
         ]);
     }
@@ -55,11 +64,12 @@ final class ProjectController extends AppController
         }
 
         $this->render('project-board', [
-            'pageTitle' => $stages[$stage] . ' · ' . $project->getTitle(),
+            'pageTitle' => $stages[$stage]['name'] . ' · ' . $project->getTitle(),
             'workspaceSection' => '/projects',
             'project' => $project,
             'stage' => $stage,
             'stages' => $stages,
+            'today' => $this->today()->format('Y-m-d'),
             'columns' => $columns,
         ]);
     }
@@ -121,9 +131,10 @@ final class ProjectController extends AppController
             $this->notFound();
             return;
         }
+        $defaults = $this->projectDefaults($existing);
         $values = [];
         try {
-            $values = $this->projectValues($existing);
+            $values = $this->projectValues($defaults);
             $managerId = $values['manager_id'] === '' ? null : (int) $values['manager_id'];
             $project = new Project(
                 $id,
@@ -133,6 +144,8 @@ final class ProjectController extends AppController
                 startDate: $values['start_date'] === '' ? null : $values['start_date'],
                 dueDate: $values['due_date'] === '' ? null : $values['due_date'],
                 managerId: $managerId,
+                client: $values['client'] === '' ? null : $values['client'],
+                priority: $values['priority'],
             );
             $this->validateWorkflow($values);
             if ($id === null) {
@@ -143,14 +156,14 @@ final class ProjectController extends AppController
             }
         } catch (InvalidArgumentException $exception) {
             http_response_code(422);
-            $this->form(null, $exception->getMessage(), $values, $id);
+            $this->form($existing, $exception->getMessage(), $values + $defaults);
             return;
         } catch (PDOException $exception) {
             if ($exception->getCode() !== '23503') {
                 throw $exception;
             }
             http_response_code(422);
-            $this->form(null, 'Jedno z wybranych kont już nie istnieje.', $values, $id);
+            $this->form($existing, 'Jedno z wybranych kont już nie istnieje.', $values + $defaults);
             return;
         }
         header('Location: /projects/' . $project->getId(), true, 303);
@@ -168,30 +181,63 @@ final class ProjectController extends AppController
         header('Location: /projects', true, 303);
     }
 
-    private function projectValues(?Project $existing): array
+    private function projectDefaults(?Project $project): array
     {
-        $defaults = ['title' => $_POST['name'] ?? '', 'description' => '', 'status' => 'planned',
-            'start_date' => $existing?->startDate ?? '', 'due_date' => $existing?->dueDate ?? '',
-            'manager_id' => (string) $existing?->managerId];
+        $id = $project?->getId();
+        $stages = $id === null
+            ? array_map(static fn (string $name): array => ['name' => $name, 'dueDate' => null], Project::DEFAULT_STAGES)
+            : $this->projects->stages($id);
+
+        return [
+            'title' => $project?->getTitle() ?? '',
+            'description' => $project?->getDescription() ?? '',
+            'status' => $project?->getStatus() ?? 'planned',
+            'start_date' => $project?->startDate ?? '',
+            'due_date' => $project?->dueDate ?? '',
+            'manager_id' => (string) $project?->managerId,
+            'client' => $project?->client ?? '',
+            'priority' => $project?->priority ?? 'normal',
+            'stages' => $stages,
+            'members' => $id === null ? [] : array_map('intval', array_keys($this->projects->members($id))),
+        ];
+    }
+
+    private function projectValues(array $defaults): array
+    {
         $values = [];
-        foreach ($defaults as $field => $default) {
+        $fieldDefaults = array_diff_key($defaults, ['stages' => true, 'members' => true]);
+        $fieldDefaults['title'] = $_POST['name'] ?? $fieldDefaults['title'];
+        foreach ($fieldDefaults as $field => $default) {
             $value = $_POST[$field] ?? $default;
             if (!is_string($value)) {
                 throw new InvalidArgumentException('Nieprawidłowy format danych formularza.');
             }
             $values[$field] = trim($value);
         }
-        $projectId = $existing?->getId();
-        $stages = $_POST['stages'] ?? ($projectId === null ? Project::DEFAULT_STAGES : $this->projects->stages($projectId));
-        $members = $_POST['members'] ?? (array_key_exists('manager_id', $_POST) || $projectId === null
-            ? [] : array_keys($this->projects->members($projectId)));
-        if (!is_array($stages) || !is_array($members)) {
+        $currentStages = $defaults['stages'];
+        $stages = $_POST['stages'] ?? [];
+        $members = $_POST['members'] ?? (array_key_exists('manager_id', $_POST) ? [] : $defaults['members']);
+        $stageDates = $_POST['stage_dates'] ?? [];
+        $stageCount = filter_var(
+            $_POST['stage_count'] ?? count($currentStages),
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1, 'max_range' => Project::MAX_STAGES]],
+        );
+        if ($stageCount === false) {
+            throw new InvalidArgumentException('Wybierz od 1 do ' . Project::MAX_STAGES . ' etapów.');
+        }
+        if (!is_array($stages) || !is_array($members) || !is_array($stageDates)) {
             throw new InvalidArgumentException('Nieprawidłowy format etapów lub zespołu.');
         }
         $values['stages'] = [];
-        foreach (Project::DEFAULT_STAGES as $position => $label) {
-            $name = $stages[$position] ?? $label;
-            $values['stages'][$position] = is_string($name) ? trim($name) : '';
+        for ($position = 1; $position <= $stageCount; $position++) {
+            $name = $stages[$position] ?? $currentStages[$position]['name'] ?? Project::DEFAULT_STAGES[$position] ?? '';
+            $date = $stageDates[$position] ?? $currentStages[$position]['dueDate'] ?? '';
+            $date = is_string($date) ? trim($date) : 'invalid';
+            $values['stages'][$position] = [
+                'name' => is_string($name) ? trim($name) : '',
+                'dueDate' => $date === '' ? null : $date,
+            ];
         }
         $values['members'] = [];
         foreach ($members as $member) {
@@ -217,40 +263,43 @@ final class ProjectController extends AppController
         if ($values['manager_id'] !== '' && !filter_var($values['manager_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
             throw new InvalidArgumentException('Wybierz kierownika projektu z listy.');
         }
-        foreach ($values['stages'] as $name) {
+        $clientLength = preg_match_all('/./us', $values['client']);
+        if ($clientLength === false || $clientLength > 150 || str_contains($values['client'], "\0")) {
+            throw new InvalidArgumentException('Nazwa klienta może mieć maksymalnie 150 znaków.');
+        }
+        if (!isset(Project::PRIORITIES[$values['priority']])) {
+            throw new InvalidArgumentException('Wybierz priorytet projektu.');
+        }
+        foreach ($values['stages'] as $position => ['name' => $name, 'dueDate' => $date]) {
             $length = preg_match_all('/./us', $name);
             if ($length === false || $length < 1 || $length > 80 || str_contains($name, "\0")) {
                 throw new InvalidArgumentException('Każda nazwa etapu musi mieć od 1 do 80 znaków.');
             }
+            if ($date !== null && (!$this->isValidDate($date)
+                || ($values['start_date'] !== '' && $date < $values['start_date'])
+                || ($values['due_date'] !== '' && $date > $values['due_date']))) {
+                throw new InvalidArgumentException('Termin etapu ' . $position . ' musi mieścić się w harmonogramie projektu.');
+            }
         }
     }
 
-    private function form(?Project $project = null, ?string $error = null, array $values = [], ?int $id = null): void
+    private function form(?Project $project = null, ?string $error = null, array $values = []): void
     {
-        $projectId = $project?->getId() ?? $id;
+        $projectId = $project?->getId();
         $this->render('project-create', [
             'pageTitle' => $projectId === null ? 'Nowy projekt' : 'Edycja projektu',
             'workspaceSection' => '/projects',
             'projectId' => $projectId,
+            'projectCode' => $project?->code,
             'users' => $this->projects->availableUsers(),
-            'values' => $values + [
-                'title' => $project?->getTitle() ?? '',
-                'description' => $project?->getDescription() ?? '',
-                'status' => $project?->getStatus() ?? 'planned',
-                'start_date' => $project?->startDate ?? '',
-                'due_date' => $project?->dueDate ?? '',
-                'manager_id' => (string) $project?->managerId,
-                'stages' => $projectId === null ? Project::DEFAULT_STAGES : $this->projects->stages($projectId),
-                'members' => $projectId === null ? [] : array_keys($this->projects->members($projectId)),
-            ],
+            'values' => $values === [] ? $this->projectDefaults($project) : $values,
             'error' => $error,
         ]);
     }
 
     private function verifyCsrf(): bool
     {
-        $token = $_POST['csrf_token'] ?? null;
-        if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+        if (!$this->validCsrf()) {
             http_response_code(403);
             header('Content-Type: text/plain; charset=UTF-8');
             echo 'Formularz wygasł. Otwórz go ponownie i spróbuj jeszcze raz.';

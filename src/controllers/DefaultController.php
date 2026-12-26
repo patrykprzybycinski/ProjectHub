@@ -9,9 +9,8 @@ final class DefaultController extends AppController
 {
     public function index(): void
     {
-        $this->render('home', [
-            'pageTitle' => 'Moja aplikacja',
-        ]);
+        $destination = isset($_SESSION['user_id']) ? '/dashboard' : '/login';
+        header('Location: ' . $destination, true, 303);
     }
 
     public function notFound(): void

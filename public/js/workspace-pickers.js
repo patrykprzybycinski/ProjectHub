@@ -4,12 +4,14 @@
     }
 
     const monthFormat = new Intl.DateTimeFormat('pl-PL', {month: 'long', year: 'numeric', timeZone: 'UTC'});
+    const shortMonthFormat = new Intl.DateTimeFormat('pl-PL', {month: 'short', timeZone: 'UTC'});
     const dateFormat = new Intl.DateTimeFormat('pl-PL', {dateStyle: 'medium', timeZone: 'UTC'});
     const fullDate = new Intl.DateTimeFormat('pl-PL', {dateStyle: 'full', timeZone: 'UTC'});
     const dayNames = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
     const dateKey = date => date.toISOString().slice(0, 10);
     const parseDate = value => new Date(value + 'T00:00:00Z');
     const firstOfMonth = date => parseDate(dateKey(date).slice(0, 7) + '-01');
+    const isMonthValue = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 
     function element(tag, style, text = '') {
         const node = document.createElement(tag);
@@ -190,13 +192,76 @@
         return draw();
     }
 
+    function fillMonths(field, panel, commit) {
+        const now = new Date();
+        const min = field.min || '0001-01';
+        const max = field.max || '9999-12';
+        const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const initial = isMonthValue(field.value) ? field.value : current;
+        let year = Number((initial < min ? min : initial > max ? max : initial).slice(0, 4));
+
+        function choose(value) {
+            field.value = value;
+            commit();
+        }
+
+        function draw() {
+            const header = element('div', 'picker-calendar-header');
+            const title = element('strong', 'picker-calendar-month', String(year));
+            title.setAttribute('aria-live', 'polite');
+            const prev = button('picker-calendar-nav', '‹', 'Poprzedni rok');
+            const next = button('picker-calendar-nav', '›', 'Następny rok');
+            prev.disabled = year <= Number(min.slice(0, 4));
+            next.disabled = year >= Number(max.slice(0, 4));
+            for (const [control, step] of [[prev, -1], [next, 1]]) {
+                control.addEventListener('click', () => {
+                    year += step;
+                    const target = draw();
+                    (panel.querySelector(`[aria-label="${control.getAttribute('aria-label')}"]:not(:disabled)`) ?? target)?.focus();
+                });
+            }
+            header.append(prev, title, next);
+            const grid = element('div', 'picker-calendar-grid picker-calendar-grid--months');
+            const months = [];
+            for (let month = 1; month <= 12; month++) {
+                const key = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+                const date = parseDate(key + '-01');
+                const item = button('picker-day', shortMonthFormat.format(date), monthFormat.format(date));
+                item.disabled = key < min || key > max;
+                item.setAttribute('aria-pressed', String(key === field.value));
+                if (key === current) item.setAttribute('aria-current', 'date');
+                item.addEventListener('click', () => choose(key));
+                months.push(item);
+            }
+            grid.append(...months);
+            const footer = element('div', 'picker-calendar-footer');
+            const thisMonth = button('picker-calendar-action', 'Bieżący miesiąc');
+            thisMonth.disabled = current < min || current > max;
+            thisMonth.addEventListener('click', () => choose(current));
+            footer.append(thisMonth);
+            if (!field.required) {
+                const clear = button('picker-calendar-action', 'Wyczyść');
+                clear.disabled = !field.value;
+                clear.addEventListener('click', () => choose(''));
+                footer.append(clear);
+            }
+            panel.replaceChildren(header, grid, footer);
+            return months.find(item => !item.disabled && item.getAttribute('aria-pressed') === 'true')
+                ?? months.find(item => !item.disabled && item.hasAttribute('aria-current'))
+                ?? months.find(item => !item.disabled);
+        }
+
+        return draw();
+    }
+
     function enhance(field) {
         const label = field.labels[0];
         if (!field.id || !label || (field instanceof HTMLSelectElement && (field.multiple || field.size > 1))) {
             return;
         }
 
-        const calendar = field.type === 'date';
+        const month = field.getAttribute('type') === 'month';
+        const calendar = month || field.type === 'date';
         const id = field.id;
         const trigger = button('workspace-picker-trigger');
         const value = element('span', 'picker-value');
@@ -222,10 +287,10 @@
         trigger.append(value, icon);
 
         function sync() {
-            const placeholder = calendar ? 'Wybierz datę' : 'Wybierz opcję';
-            const selected = calendar
-                ? (field.value ? dateFormat.format(parseDate(field.value)) : '')
-                : field.selectedOptions[0]?.label;
+            const placeholder = month ? 'Wybierz miesiąc' : calendar ? 'Wybierz datę' : 'Wybierz opcję';
+            const selected = month
+                ? (isMonthValue(field.value) ? monthFormat.format(parseDate(field.value + '-01')) : '')
+                : calendar ? (field.value ? dateFormat.format(parseDate(field.value)) : '') : field.selectedOptions[0]?.label;
             value.textContent = selected || placeholder;
             trigger.dataset.empty = String(!field.value);
             trigger.disabled = field.matches(':disabled') || field.readOnly;
@@ -259,7 +324,8 @@
                 return;
             }
             panel.replaceChildren();
-            const target = calendar ? fillCalendar(field, panel, commit) : fillOptions(field, panel, commit);
+            const draw = month ? fillMonths : calendar ? fillCalendar : fillOptions;
+            const target = draw(field, panel, commit);
             panel.showPopover({source: trigger});
             positionPanel(panel, trigger);
             (target ?? panel).focus({preventScroll: true});
@@ -344,7 +410,7 @@
         sync();
     }
 
-    for (const field of document.querySelectorAll('.workspace-field :is(select, input[type="date"])')) {
+    for (const field of document.querySelectorAll('.workspace-field :is(select, input[type="date"], input[type="month"])')) {
         enhance(field);
     }
 

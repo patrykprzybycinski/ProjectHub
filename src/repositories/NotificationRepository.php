@@ -13,7 +13,8 @@ final class NotificationRepository
         $statement = $this->database->prepare(
             "SELECT tasks.id, tasks.title, projects.title AS project_title
              FROM tasks LEFT JOIN projects ON projects.id = tasks.project_id
-             WHERE tasks.assignee_id = :user_id AND tasks.status <> 'done'
+             JOIN task_assignees ON task_assignees.task_id = tasks.id
+             WHERE task_assignees.user_id = :user_id AND tasks.status <> 'done'
              ORDER BY tasks.created_at DESC, tasks.id DESC LIMIT 5",
         );
         $statement->execute(['user_id' => $userId]);
@@ -25,7 +26,8 @@ final class NotificationRepository
         $statement = $this->database->prepare(
             "SELECT tasks.id, tasks.title, tasks.due_date, projects.title AS project_title
              FROM tasks LEFT JOIN projects ON projects.id = tasks.project_id
-             WHERE tasks.assignee_id = :user_id AND tasks.status <> 'done'
+             JOIN task_assignees ON task_assignees.task_id = tasks.id
+             WHERE task_assignees.user_id = :user_id AND tasks.status <> 'done'
                AND tasks.due_date BETWEEN :today AND :until
              ORDER BY tasks.due_date, tasks.id LIMIT 5",
         );

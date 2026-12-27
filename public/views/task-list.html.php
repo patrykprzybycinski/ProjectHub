@@ -10,7 +10,7 @@
                     <?php endif; ?>
                 </span>
                 <div>
-                    <strong><a class="workspace-task-link" href="/tasks/<?= $task->id ?>/edit"><?= htmlspecialchars($task->title, ENT_QUOTES, 'UTF-8') ?></a></strong>
+                    <strong><a class="workspace-task-link" href="/tasks/<?= $task->id ?>"><?= htmlspecialchars($task->title, ENT_QUOTES, 'UTF-8') ?></a></strong>
                     <?php if ($showTaskProject && $task->projectId !== null): ?>
                         <small><a href="/projects/<?= $task->projectId ?>"><?= htmlspecialchars($task->projectTitle ?? '', ENT_QUOTES, 'UTF-8') ?></a></small>
                     <?php endif; ?>

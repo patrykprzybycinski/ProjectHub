@@ -5,47 +5,80 @@ declare(strict_types=1);
 require_once __DIR__ . '/AppController.php';
 require_once dirname(__DIR__) . '/repositories/ProjectRepository.php';
 require_once dirname(__DIR__) . '/repositories/TaskRepository.php';
+require_once dirname(__DIR__) . '/TaskDetailsPage.php';
 
 final class TaskController extends AppController
 {
     public function __construct(
         private TaskRepository $tasks,
         private ProjectRepository $projects,
+        private TaskDetailsPage $taskDetails,
     ) {
     }
 
     public function index(): void
     {
-        $showAll = ($_GET['scope'] ?? null) === 'all';
-        $tasks = $this->tasks->findAll(assigneeId: $showAll ? null : $_SESSION['user_id']);
+        $userId = $_SESSION['user_id'];
+        $projectOptions = $this->tasks->assignedProjectOptions($userId);
+        $selectedProject = $_GET['project'] ?? '';
+        $projectId = is_string($selectedProject) && isset($projectOptions[$selectedProject]) ? (int) $selectedProject : null;
+        $tasks = $this->tasks->findAll(projectId: $projectId, assigneeId: $userId);
         $completedCount = count(array_filter($tasks, static fn (Task $task): bool => $task->status === 'done'));
         $firstTask = $tasks[0] ?? null;
         $this->render('tasks', [
-            'pageTitle' => $showAll ? 'Wszystkie zadania' : 'Moje zadania',
-            'showAll' => $showAll,
+            'pageTitle' => 'Moje zadania',
             'today' => $this->today()->format('Y-m-d'),
             'workspaceSection' => '/tasks',
             'tasks' => $tasks,
+            'projectOptions' => $projectOptions,
+            'selectedProject' => $projectId,
             'completedCount' => $completedCount,
             'nextDueDate' => $firstTask?->status === 'done' ? null : $firstTask?->dueDate,
         ]);
     }
 
-    public function create(): void
+    public function create(int $id, int $stage): void
     {
-        $projectId = $this->positiveId($_GET['project_id'] ?? '');
-        $stage = $this->positiveId($_GET['stage'] ?? '');
+        $board = $this->boardContext($id, $stage);
+        if ($board === null) {
+            $this->notFound();
+            return;
+        }
         $status = $_GET['status'] ?? null;
         $this->form([
-            'project_id' => (string) $projectId,
-            'stage' => (string) $stage,
             'status' => is_string($status) && isset(Task::STATUSES[$status]) ? $status : 'pending',
-        ]);
+        ], board: $board);
     }
 
-    public function store(): void
+    public function store(int $id, int $stage): void
     {
-        $this->save();
+        $board = $this->boardContext($id, $stage);
+        if ($board === null) {
+            $this->notFound();
+            return;
+        }
+        $this->save(board: $board);
+    }
+
+    private function boardContext(int $id, int $stage): ?array
+    {
+        $project = $this->projects->find($id);
+        if ($project === null) {
+            return null;
+        }
+        $stages = $this->projects->stages($id);
+        if (!isset($stages[$stage])) {
+            return null;
+        }
+        return [
+            'projectId' => $id,
+            'projectTitle' => $project->getTitle(),
+            'stage' => $stage,
+            'stageName' => $stages[$stage]['name'],
+            'url' => '/projects/' . $id . '/stages/' . $stage,
+            'project' => $project,
+            'stages' => $stages,
+        ];
     }
 
     public function edit(int $id): void
@@ -61,30 +94,40 @@ final class TaskController extends AppController
             'status' => $task->status,
             'project_id' => (string) $task->projectId,
             'due_date' => $task->dueDate?->format('Y-m-d') ?? '',
+            'start_date' => $task->startDate?->format('Y-m-d') ?? '',
             'stage' => (string) $task->stage,
-            'assignee_id' => (string) $task->assigneeId,
-        ], taskId: $id);
+            'assignees' => array_keys($task->assignees),
+            'description' => $task->description ?? '',
+            'priority' => $task->priority,
+            'estimate_hours' => $task->estimateHours ?? '',
+        ], task: $task);
     }
 
     public function update(int $id): void
     {
-        $this->save($id);
+        $task = $this->tasks->find($id);
+        if ($task === null) {
+            $this->notFound();
+            return;
+        }
+        $this->save(task: $task);
     }
 
-    private function save(?int $taskId = null): void
+    private function save(?Task $task = null, ?array $board = null): void
     {
         if (!$this->validCsrf()) {
             http_response_code(403);
-            $this->form(error: 'Formularz wygasł. Spróbuj ponownie.', taskId: $taskId);
+            $this->form(error: 'Formularz wygasł. Spróbuj ponownie.', task: $task, board: $board);
             return;
         }
 
         $values = [];
-        foreach (['title', 'status', 'project_id', 'due_date', 'stage', 'assignee_id'] as $field) {
-            $value = $_POST[$field] ?? ($field === 'status' ? 'pending' : '');
+        $defaults = ['status' => 'pending', 'priority' => 'normal'];
+        foreach (['title', 'status', 'project_id', 'due_date', 'stage', 'start_date', 'estimate_hours', 'description', 'priority'] as $field) {
+            $value = $_POST[$field] ?? $defaults[$field] ?? '';
             if (!is_string($value)) {
                 http_response_code(422);
-                $this->form(error: 'Nieprawidłowy format danych formularza.', taskId: $taskId);
+                $this->form(error: 'Nieprawidłowy format danych formularza.', task: $task, board: $board);
                 return;
             }
             $values[$field] = trim($value);
@@ -93,11 +136,15 @@ final class TaskController extends AppController
         $title = $values['title'];
         $status = $values['status'];
         $dueDate = $values['due_date'];
-        $projectId = $this->positiveId($values['project_id']);
-        $stage = $this->positiveId($values['stage']);
-        $assigneeId = $this->positiveId($values['assignee_id']);
+        $startDate = $values['start_date'];
+        $estimate = str_replace(',', '.', $values['estimate_hours']);
+        $projectId = $board['projectId'] ?? $this->positiveId($values['project_id']);
+        $stage = $board['stage'] ?? $this->positiveId($values['stage']);
+        $assigneeIds = $this->assigneeIds($_POST['assignees'] ?? []);
+        $values['assignees'] = $assigneeIds ?? [];
 
         $titleLength = preg_match_all('/./us', $title);
+        $descriptionLength = preg_match_all('/./us', $values['description']);
         $error = match (true) {
             $titleLength === false || $titleLength === 0 || $titleLength > 150 || str_contains($title, "\0")
                 => 'Tytuł zadania musi mieć od 1 do 150 znaków.',
@@ -105,21 +152,39 @@ final class TaskController extends AppController
             $projectId === false => 'Wybierz istniejący projekt.',
             $stage === false || ($stage !== null && ($projectId === null || $stage > Project::MAX_STAGES))
                 => 'Wybierz etap należący do projektu.',
-            $assigneeId === false || ($assigneeId !== null && $projectId === null) => 'Wybierz osobę z zespołu projektu.',
-            $dueDate !== '' && !$this->isValidDate($dueDate) => 'Podaj prawidłowy termin zadania.',
+            $assigneeIds === null || ($assigneeIds !== [] && $projectId === null) => 'Wybierz osoby z zespołu projektu.',
+            ($startDate !== '' && !$this->isValidDate($startDate)) || ($dueDate !== '' && !$this->isValidDate($dueDate))
+                => 'Podaj prawidłowe daty zadania.',
+            $startDate !== '' && $dueDate !== '' && $startDate > $dueDate
+                => 'Termin zakończenia musi przypadać w dniu rozpoczęcia lub później.',
+            $estimate !== '' && (preg_match('/\A[0-9]{1,4}(?:\.[0-9]{1,2})?\z/', $estimate) !== 1 || (float) $estimate <= 0)
+                => 'Podaj estymację od 0,01 do 9999,99 godziny.',
+            $descriptionLength === false || $descriptionLength > 4000 || str_contains($values['description'], "\0")
+                => 'Opis zadania może mieć do 4000 znaków.',
+            !isset(Task::PRIORITIES[$values['priority']]) => 'Wybierz prawidłowy priorytet.',
             default => null,
         };
         if ($error !== null) {
             http_response_code(422);
-            $this->form($values, $error, $taskId);
+            $this->form($values, $error, $task, $board);
             return;
         }
 
+        $fields = [
+            'title' => $title,
+            'status' => $status,
+            'project_id' => $projectId,
+            'stage' => $projectId === null ? null : ($stage ?? 1),
+            'start_date' => $startDate === '' ? null : $startDate,
+            'due_date' => $dueDate === '' ? null : $dueDate,
+            'description' => $values['description'] === '' ? null : $values['description'],
+            'estimate_hours' => $estimate === '' ? null : $estimate,
+            'priority' => $values['priority'],
+        ];
         try {
-            $dueDate = $dueDate === '' ? null : $dueDate;
-            if ($taskId === null) {
-                $this->tasks->create($title, $status, $projectId, $dueDate, $stage, $assigneeId);
-            } elseif (!$this->tasks->update($taskId, $title, $status, $projectId, $dueDate, $stage, $assigneeId)) {
+            if ($task === null) {
+                $this->tasks->create($fields, $assigneeIds);
+            } elseif (!$this->tasks->update($task->id, $fields, $assigneeIds)) {
                 $this->notFound();
                 return;
             }
@@ -128,13 +193,11 @@ final class TaskController extends AppController
                 throw $exception;
             }
             http_response_code(422);
-            $this->form($values, 'Sprawdź projekt, etap i czy wybrana osoba nadal należy do zespołu.', $taskId);
+            $this->form($values, 'Sprawdź projekt, etap i czy wybrane osoby nadal należą do zespołu.', $task, $board);
             return;
         }
-        $returnUrl = ($_GET['from_board'] ?? null) === '1' && $projectId !== null
-            ? '/projects/' . $projectId . '/stages/' . ($stage ?? 1)
-            : ($assigneeId === $_SESSION['user_id'] ? '/tasks' : '/tasks?scope=all');
-        header('Location: ' . $returnUrl, true, 303);
+        $returnUrl = $board['url'] ?? '/tasks/' . $task->id;
+        $this->redirectWithSuccess($returnUrl, $task === null ? 'Dodano zadanie.' : 'Zapisano zmiany zadania.');
     }
 
     private function positiveId(mixed $value): int|false|null
@@ -142,25 +205,53 @@ final class TaskController extends AppController
         return $value === '' ? null : filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     }
 
-    private function form(array $values = [], ?string $error = null, ?int $taskId = null): void
+    private function assigneeIds(mixed $values): ?array
     {
-        $fromBoard = ($_GET['from_board'] ?? null) === '1';
-        $projectId = $this->positiveId($values['project_id'] ?? '');
-        $stage = $this->positiveId($values['stage'] ?? '');
-        $returnUrl = $fromBoard && $projectId && $stage
-            ? '/projects/' . $projectId . '/stages/' . $stage
-            : (($_GET['scope'] ?? null) === 'all' ? '/tasks?scope=all' : '/tasks');
-        $this->render('task-create', [
-            'pageTitle' => $taskId === null ? 'Nowe zadanie' : 'Edycja zadania',
-            'workspaceSection' => '/tasks',
-            'taskId' => $taskId,
-            'projects' => $this->projects->findAll(),
-            'taskOptions' => $this->projects->taskOptions(),
+        if (!is_array($values)) {
+            return null;
+        }
+        $ids = [];
+        foreach ($values as $value) {
+            if (!is_string($value) || !is_int($id = $this->positiveId($value))) {
+                return null;
+            }
+            $ids[$id] = $id;
+        }
+        ksort($ids);
+        return array_values($ids);
+    }
+
+    private function form(array $values = [], ?string $error = null, ?Task $task = null, ?array $board = null): void
+    {
+        $returnUrl = $board['url'] ?? '/tasks/' . $task->id;
+        $action = $board !== null ? $board['url'] . '/tasks' : $returnUrl . '/update';
+        $editor = [
+            'editorTitle' => $task === null ? 'Nowe zadanie' : 'Edycja zadania',
+            'taskId' => $task?->id,
+            'projects' => $board === null ? $this->projects->findAll() : [],
+            'taskOptions' => $board === null ? $this->projects->taskOptions() : [],
+            'boardMembers' => $board === null ? [] : $this->projects->members($board['projectId']),
+            'board' => $board,
             'returnUrl' => $returnUrl,
-            'fromBoard' => $fromBoard,
+            'action' => $action,
             'values' => $values + ['title' => '', 'status' => 'pending', 'project_id' => '', 'due_date' => '',
-                'stage' => '', 'assignee_id' => ''],
+                'stage' => '', 'assignees' => [], 'start_date' => '', 'description' => '', 'estimate_hours' => '', 'priority' => 'normal'],
             'error' => $error,
+        ];
+        if ($task !== null) {
+            $details = $this->taskDetails->data($task, $_SESSION['user_id'], $this->today());
+            $this->render('task-details', $details + ['taskEditor' => $editor]);
+            return;
+        }
+        $this->render('project-board', [
+            'pageTitle' => $editor['editorTitle'],
+            'workspaceSection' => '/projects',
+            'project' => $board['project'],
+            'stage' => $board['stage'],
+            'stages' => $board['stages'],
+            'today' => $this->today()->format('Y-m-d'),
+            'columns' => $this->tasks->boardColumns($board['projectId'], $board['stage']),
+            'taskEditor' => $editor,
         ]);
     }
 

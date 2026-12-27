@@ -1,9 +1,8 @@
 <?php
 $editorIcon = $deleting ? 'trash' : 'clock';
-$returnUrl = '/time';
 $submitLabel = $deleting ? 'Usuń wpis' : 'Zapisz wpis';
 $destructiveAction = $deleting;
-$action = $entryId === null ? '/time' : '/time/' . $entryId . ($deleting ? '/delete' : '/update');
+$focusHours = true;
 $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
 <main>
@@ -19,24 +18,7 @@ $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES
                     <?php if ($error !== null): ?>
                         <p class="workspace-form-error" role="alert"><?= $escape($error) ?></p>
                     <?php endif; ?>
-                    <div class="workspace-field">
-                        <label for="worked-on">Data pracy</label>
-                        <input id="worked-on" type="date" name="worked_on" max="<?= $today ?>" value="<?= $escape($values['worked_on']) ?>" required>
-                    </div>
-                    <div class="workspace-form-columns">
-                        <div class="workspace-field">
-                            <label for="entry-hours">Godziny</label>
-                            <input id="entry-hours" name="hours" type="number" min="0" max="24" value="<?= $escape($values['hours']) ?>" required autofocus>
-                        </div>
-                        <div class="workspace-field">
-                            <label for="entry-minutes">Minuty</label>
-                            <input id="entry-minutes" name="minutes" type="number" min="0" max="59" value="<?= $escape($values['minutes']) ?>" required>
-                        </div>
-                    </div>
-                    <div class="workspace-field">
-                        <label for="entry-description">Co zostało zrobione?</label>
-                        <textarea id="entry-description" name="description" rows="4" maxlength="2000" required><?= $escape($values['description']) ?></textarea>
-                    </div>
+                    <?php require __DIR__ . '/partials/time-entry-fields.html.php'; ?>
                 <?php endif; ?>
             </div>
             <?php require __DIR__ . '/partials/editor-actions.html.php'; ?>

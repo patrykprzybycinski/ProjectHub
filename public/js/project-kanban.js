@@ -1,7 +1,6 @@
 (() => {
     const board = document.querySelector('[data-kanban-board]');
     const columns = [...board.querySelectorAll('[data-kanban-status]')];
-    const message = document.querySelector('[data-kanban-message]');
     const progress = document.querySelector('[data-kanban-progress]');
     let draggedTask = null;
 
@@ -30,9 +29,10 @@
         const body = new FormData(form);
         body.set('status', targetStatus);
         const menu = task.querySelector('details');
+        const title = task.querySelector('h3').textContent.trim();
+        const columnName = column.querySelector('h2').textContent.trim();
         task.setAttribute('aria-busy', 'true');
         menu.open = false;
-        message.textContent = '';
 
         try {
             const response = await fetch(form.action, {
@@ -49,9 +49,9 @@
                 button.hidden = button.value === targetStatus;
             }
             updateCounts();
-            message.textContent = `Przeniesiono zadanie do kolumny „${column.querySelector('h2').textContent}”.`;
+            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: `Przeniesiono zadanie „${title}” do kolumny „${columnName}”.`}));
         } catch {
-            message.textContent = 'Nie udało się zapisać zmiany statusu. Spróbuj ponownie.';
+            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: `Nie udało się przenieść zadania „${title}”. Spróbuj ponownie.`}));
         } finally {
             task.removeAttribute('aria-busy');
             if (restoreFocus) {

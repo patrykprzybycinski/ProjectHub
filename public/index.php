@@ -35,23 +35,24 @@ $getTaskRepository = static function () use (&$taskRepository, $getDatabase): Ta
     return $taskRepository ??= new TaskRepository($getDatabase());
 };
 $getTimeEntryRepository = static fn (): TimeEntryRepository => new TimeEntryRepository($getDatabase());
+$getTaskDetails = static fn (): TaskDetailsPage => new TaskDetailsPage($getProjectRepository(), $getTimeEntryRepository());
 $userRepository = null;
 $getUserRepository = static function () use (&$userRepository, $getDatabase): UserRepository {
     return $userRepository ??= new UserRepository($getDatabase());
 };
 $getNotificationRepository = static fn (): NotificationRepository => new NotificationRepository($getDatabase());
 
-$controllerFactory = static function (string $class) use ($getDatabase, $getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository, $getNotificationRepository): AppController {
+$controllerFactory = static function (string $class) use ($getDatabase, $getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository, $getNotificationRepository, $getTaskDetails): AppController {
     return match ($class) {
         AuthController::class => new AuthController($getUserRepository, $getNotificationRepository),
         ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
-        TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository()),
+        TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository(), $getTaskDetails()),
         DashboardController::class => new DashboardController(
             $getProjectRepository(),
             $getTaskRepository(),
             new AnnouncementRepository($getDatabase()),
         ),
-        TimeEntryController::class => new TimeEntryController($getTimeEntryRepository()),
+        TimeEntryController::class => new TimeEntryController($getTimeEntryRepository(), $getTaskRepository(), $getTaskDetails()),
         WorkspaceApiController::class => new WorkspaceApiController($getProjectRepository, $getTaskRepository),
         default => new $class(),
     };

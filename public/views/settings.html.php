@@ -98,7 +98,7 @@ $settingsLinks = [
                         <div class="workspace-card workspace-settings-feed-section">
                             <h4>Moje zadania</h4>
                             <?php foreach ($notifications['tasks'] as $task): ?>
-                                <a href="/tasks/<?= (int) $task['id'] ?>/edit"><?= htmlspecialchars($task['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></a>
+                                <a href="/tasks/<?= (int) $task['id'] ?>"><?= htmlspecialchars($task['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></a>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
@@ -106,7 +106,7 @@ $settingsLinks = [
                         <div class="workspace-card workspace-settings-feed-section">
                             <h4>Zbliżające się terminy</h4>
                             <?php foreach ($notifications['deadlines'] as $task): ?>
-                                <a href="/tasks/<?= (int) $task['id'] ?>/edit">
+                                <a href="/tasks/<?= (int) $task['id'] ?>">
                                     <span><?= htmlspecialchars($task['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
                                     <time datetime="<?= htmlspecialchars($task['due_date'], ENT_QUOTES, 'UTF-8') ?>"><?= (new DateTimeImmutable($task['due_date']))->format('d.m.Y') ?></time>
                                 </a>

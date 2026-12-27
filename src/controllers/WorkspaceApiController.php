@@ -81,6 +81,10 @@ final class WorkspaceApiController extends AppController
             'state' => $task->status,
             'date' => $task->dueDate?->format('d.m.Y') ?? 'Brak terminu',
             'dueDate' => $task->dueDate?->format('Y-m-d'),
+            'startDate' => $task->startDate?->format('Y-m-d'),
+            'description' => $task->description,
+            'estimateHours' => $task->estimateHours === null ? null : (float) $task->estimateHours,
+            'priority' => $task->priority,
             'projectId' => $task->projectId,
             'projectTitle' => $task->projectTitle,
         ], ($this->getTaskRepository)()->findAll(title: $title));

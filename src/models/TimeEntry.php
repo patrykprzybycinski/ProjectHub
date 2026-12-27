@@ -9,6 +9,10 @@ final readonly class TimeEntry
         public string $workedOn,
         public int $minutes,
         public string $description,
+        public ?string $taskTitle = null,
+        public ?string $projectTitle = null,
+        public ?string $stageName = null,
+        public ?string $authorName = null,
     ) {
     }
 

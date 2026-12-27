@@ -90,11 +90,6 @@ final class ProjectController extends AppController
             return;
         }
 
-        $columns = array_fill_keys(array_keys(Task::STATUSES), []);
-        foreach ($this->tasks->findAll($id, $stage) as $task) {
-            $columns[$task->status][] = $task;
-        }
-
         $this->render('project-board', [
             'pageTitle' => $stages[$stage]['name'] . ' · ' . $project->getTitle(),
             'workspaceSection' => '/projects',
@@ -102,7 +97,7 @@ final class ProjectController extends AppController
             'stage' => $stage,
             'stages' => $stages,
             'today' => $this->today()->format('Y-m-d'),
-            'columns' => $columns,
+            'columns' => $this->tasks->boardColumns($id, $stage),
         ]);
     }
 
@@ -117,7 +112,8 @@ final class ProjectController extends AppController
             echo 'Wybierz prawidłowy status zadania.';
             return;
         }
-        if (!$this->tasks->moveOnBoard($id, $stage, $taskId, $status)) {
+        $title = $this->tasks->moveOnBoard($id, $stage, $taskId, $status);
+        if ($title === null) {
             $this->notFound();
             return;
         }
@@ -125,7 +121,7 @@ final class ProjectController extends AppController
             http_response_code(204);
             return;
         }
-        header('Location: /projects/' . $id . '/stages/' . $stage, true, 303);
+        $this->redirectWithSuccess('/projects/' . $id . '/stages/' . $stage, 'Przeniesiono zadanie „' . $title . '” do kolumny „' . Task::STATUSES[$status] . '”.');
     }
 
     public function create(): void

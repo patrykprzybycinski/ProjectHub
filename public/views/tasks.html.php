@@ -1,16 +1,17 @@
-<?php
-$escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$scopeQuery = $showAll ? '?scope=all' : '';
-?>
+<?php $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
 <main class="workspace-main">
-    <nav class="workspace-stage-nav" aria-label="Zakres listy zadań">
-        <a href="/tasks"<?= $showAll ? '' : ' aria-current="page"' ?>>Moje zadania</a>
-        <a href="/tasks?scope=all"<?= $showAll ? ' aria-current="page"' : '' ?>>Wszystkie zadania</a>
-    </nav>
+    <form class="workspace-list-filters workspace-list-filters--compact" method="get" action="/tasks" aria-label="Filtr projektu dla zadań">
+        <?php require __DIR__ . '/partials/project-filter.html.php'; ?>
+        <div class="workspace-actions workspace-filter-actions">
+            <button type="submit" class="workspace-action workspace-action--secondary">Filtruj</button>
+            <?php if ($selectedProject !== null): ?>
+                <a class="workspace-action workspace-action--secondary" href="/tasks">Wyczyść</a>
+            <?php endif; ?>
+        </div>
+    </form>
     <section aria-labelledby="task-list" data-task-list>
         <div class="workspace-task-overview">
             <h2 id="task-list">Lista zadań</h2>
-            <a class="workspace-action" href="/tasks/new<?= $scopeQuery ?>">Dodaj zadanie</a>
             <span class="workspace-meta"><strong><?= $completedCount ?> z <?= count($tasks) ?></strong> ukończonych</span>
             <?php if ($nextDueDate !== null): ?>
                 <span class="workspace-meta">Najbliższy termin <time datetime="<?= $nextDueDate->format('Y-m-d') ?>"><?= $nextDueDate->format('d.m.Y') ?></time></span>
@@ -28,14 +29,14 @@ $scopeQuery = $showAll ? '?scope=all' : '';
             </div>
         <?php endif; ?>
         <?php if ($tasks === []): ?>
-            <p class="workspace-card workspace-empty"><?= $showAll ? 'Brak zadań.' : 'Nie masz przypisanych zadań.' ?></p>
+            <p class="workspace-card workspace-empty"><?= $selectedProject === null ? 'Nie masz przypisanych zadań.' : 'Nie masz przypisanych zadań w tym projekcie.' ?></p>
         <?php else: ?>
             <ul class="workspace-card-list" aria-labelledby="task-list">
                 <?php foreach ($tasks as $task): ?>
                     <?php $overdue = $task->dueDate !== null && $task->dueDate->format('Y-m-d') < $today && $task->status !== 'done'; ?>
                     <li class="workspace-card workspace-record-card workspace-task-card" data-state="<?= $task->status ?>" data-task-status="<?= $task->status ?>">
                         <div class="workspace-record-header">
-                            <h3><a class="workspace-task-card-link" href="/tasks/<?= $task->id ?>/edit<?= $scopeQuery ?>"><?= $escape($task->title) ?></a></h3>
+                            <h3><a class="workspace-task-card-link" href="/tasks/<?= $task->id ?>"><?= $escape($task->title) ?></a></h3>
                             <span class="workspace-badge workspace-badge--<?= $task->status ?>"><?= $task->getStatusLabel() ?></span>
                         </div>
                         <div class="workspace-record-details">
@@ -58,7 +59,7 @@ $scopeQuery = $showAll ? '?scope=all' : '';
                                 <?php endif; ?>
                                 <div>
                                     <dt>Przypisano do</dt>
-                                    <dd><?= $escape($task->assigneeEmail ?? 'Nieprzypisane') ?></dd>
+                                    <dd><?= $escape($task->assigneeLabel()) ?></dd>
                                 </div>
                                 <div>
                                     <dt>Termin</dt>

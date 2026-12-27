@@ -4,27 +4,37 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/AppController.php';
 require_once dirname(__DIR__) . '/repositories/TimeEntryRepository.php';
+require_once dirname(__DIR__) . '/repositories/TaskRepository.php';
+require_once dirname(__DIR__) . '/TaskDetailsPage.php';
 
 final class TimeEntryController extends AppController
 {
-    public function __construct(private TimeEntryRepository $entries)
+    public function __construct(private TimeEntryRepository $entries, private TaskRepository $tasks, private TaskDetailsPage $taskDetails)
     {
     }
 
     public function index(): void
     {
         $userId = $_SESSION['user_id'];
+        $today = $this->today();
+        $projectOptions = $this->entries->projectOptions($userId);
+        $selectedProject = $_GET['project'] ?? '';
+        $projectId = is_string($selectedProject) && isset($projectOptions[$selectedProject]) ? (int) $selectedProject : null;
+        $selectedMonth = $_GET['month'] ?? '';
+        $month = is_string($selectedMonth) && $this->isValidDate($selectedMonth . '-01')
+            ? new DateTimeImmutable($selectedMonth . '-01', $today->getTimezone())
+            : null;
+        $entries = $this->entries->findAll($userId, $projectId, $month);
         $this->render('time', [
             'pageTitle' => 'Mój czas',
             'workspaceSection' => '/time',
-            'totals' => $this->entries->totals($userId, $this->today()),
-            'entries' => $this->entries->findAll($userId),
+            'totals' => $month === null ? $this->entries->totals($userId, $today, $projectId) : [],
+            'entries' => $entries,
+            'projectOptions' => $projectOptions,
+            'selectedProject' => $projectId,
+            'selectedMonth' => $month?->format('Y-m') ?? '',
+            'monthTotal' => $month === null ? null : array_sum(array_map(static fn (TimeEntry $entry): int => $entry->minutes, $entries)),
         ]);
-    }
-
-    public function create(): void
-    {
-        $this->form();
     }
 
     public function edit(int $id): void
@@ -32,45 +42,88 @@ final class TimeEntryController extends AppController
         $this->showEntryForm($id);
     }
 
+    public function showTask(int $taskId): void
+    {
+        $task = $this->tasks->find($taskId);
+        if ($task === null) {
+            $this->taskNotFound();
+            return;
+        }
+        $this->taskForm($task);
+    }
+
+    public function storeForTask(int $taskId): void
+    {
+        if (!$this->verifyCsrf()) {
+            return;
+        }
+        $task = $this->tasks->find($taskId);
+        if ($task === null) {
+            $this->taskNotFound();
+            return;
+        }
+        if (!$task->canLogTime($_SESSION['user_id'])) {
+            http_response_code(403);
+            $this->taskForm($task, error: 'Czas mogą logować osoby przypisane do zadania w etapie projektu.');
+            return;
+        }
+        $values = $this->submittedValues();
+        [$duration, $error] = $this->validateValues($values);
+        if ($error !== null) {
+            http_response_code(422);
+            $this->taskForm($task, $values, $error);
+            return;
+        }
+        if (!$this->entries->logTaskTime($_SESSION['user_id'], $taskId, $values['worked_on'], $duration, $values['description'])) {
+            http_response_code(409);
+            $this->taskForm($task, $values, 'Przypisanie do zadania się zmieniło. Odśwież stronę i spróbuj ponownie.');
+            return;
+        }
+        $this->redirectWithSuccess('/tasks/' . $taskId, 'Zalogowano czas.');
+    }
+
     public function confirmDelete(int $id): void
     {
         $this->showEntryForm($id, deleting: true);
     }
 
-    public function store(): void
-    {
-        $this->save();
-    }
-
     public function update(int $id): void
-    {
-        $this->save($id);
-    }
-
-    public function delete(int $id): void
-    {
-        if (!$this->verifyCsrf()) {
-            return;
-        }
-        if (!$this->entries->delete($_SESSION['user_id'], $id)) {
-            $this->notFound();
-            return;
-        }
-        header('Location: /time', true, 303);
-    }
-
-    private function save(?int $id = null): void
     {
         if (!$this->verifyCsrf()) {
             return;
         }
         $userId = $_SESSION['user_id'];
+        $values = $this->submittedValues();
+        [$duration, $error] = $this->validateValues($values);
+        if ($error !== null) {
+            if ($this->entries->find($userId, $id) === null) {
+                $this->notFound();
+                return;
+            }
+            http_response_code(422);
+            $this->form($id, $values, $error);
+            return;
+        }
+
+        if (!$this->entries->update($userId, $id, $values['worked_on'], $duration, $values['description'])) {
+            $this->notFound();
+            return;
+        }
+        $this->redirectWithSuccess('/time', 'Zapisano zmiany wpisu czasu.');
+    }
+
+    private function submittedValues(): array
+    {
         $values = [];
         foreach (['worked_on', 'hours', 'minutes', 'description'] as $field) {
             $value = $_POST[$field] ?? '';
             $values[$field] = is_string($value) ? trim($value) : '';
         }
+        return $values;
+    }
 
+    private function validateValues(array $values): array
+    {
         $date = $values['worked_on'];
         $hours = ctype_digit($values['hours']) ? (int) $values['hours'] : -1;
         $minutes = ctype_digit($values['minutes']) ? (int) $values['minutes'] : -1;
@@ -83,24 +136,19 @@ final class TimeEntryController extends AppController
             $length === false || $length === 0 || $length > 2000 || str_contains($description, "\0") => 'Wpisz opis pracy od 1 do 2000 znaków.',
             default => null,
         };
-        if ($error !== null) {
-            if ($id !== null && $this->entries->find($userId, $id) === null) {
-                $this->notFound();
-                return;
-            }
-            http_response_code(422);
-            $this->form($id, $values, $error);
+        return [$hours * 60 + $minutes, $error];
+    }
+
+    public function delete(int $id): void
+    {
+        if (!$this->verifyCsrf()) {
             return;
         }
-
-        $duration = $hours * 60 + $minutes;
-        if ($id === null) {
-            $this->entries->create($userId, $date, $duration, $description);
-        } elseif (!$this->entries->update($userId, $id, $date, $duration, $description)) {
+        if (!$this->entries->delete($_SESSION['user_id'], $id)) {
             $this->notFound();
             return;
         }
-        header('Location: /time', true, 303);
+        $this->redirectWithSuccess('/time', 'Usunięto wpis czasu.');
     }
 
     private function showEntryForm(int $id, bool $deleting = false): void
@@ -118,18 +166,33 @@ final class TimeEntryController extends AppController
         ], deleting: $deleting);
     }
 
-    private function form(?int $id = null, array $values = [], ?string $error = null, bool $deleting = false): void
+    private function form(int $id, array $values, ?string $error = null, bool $deleting = false): void
     {
         $today = $this->today()->format('Y-m-d');
         $this->render('time-entry-form', [
-            'pageTitle' => $deleting ? 'Usunąć wpis?' : ($id === null ? 'Zaloguj czas' : 'Edytuj wpis'),
+            'pageTitle' => $deleting ? 'Usunąć wpis?' : 'Edytuj wpis',
             'workspaceSection' => '/time',
-            'entryId' => $id,
+            'returnUrl' => '/time',
+            'action' => '/time/' . $id . ($deleting ? '/delete' : '/update'),
             'today' => $today,
-            'values' => $values + ['worked_on' => $today, 'hours' => '0', 'minutes' => '0', 'description' => ''],
+            'values' => $values,
             'error' => $error,
             'deleting' => $deleting,
         ]);
+    }
+
+    private function taskForm(Task $task, array $values = [], ?string $error = null): void
+    {
+        if ($error !== null) {
+            $this->workspaceNotice($error);
+        }
+        $this->render('task-details', $this->taskDetails->data($task, $_SESSION['user_id'], $this->today(), $values));
+    }
+
+    private function taskNotFound(): void
+    {
+        http_response_code(404);
+        $this->render('not-found', ['pageTitle' => 'Nie znaleziono zadania', 'workspaceSection' => '/tasks']);
     }
 
     private function verifyCsrf(): bool

@@ -1,0 +1,5 @@
+ALTER TABLE users
+    ADD COLUMN display_name VARCHAR(80),
+    ADD COLUMN notify_tasks BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN notify_deadlines BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN notify_announcements BOOLEAN NOT NULL DEFAULT TRUE;

@@ -11,6 +11,7 @@ require_once dirname(__DIR__) . '/src/controllers/DashboardController.php';
 require_once dirname(__DIR__) . '/src/controllers/TimeEntryController.php';
 require_once dirname(__DIR__) . '/Routing.php';
 require_once dirname(__DIR__) . '/src/Database.php';
+require_once dirname(__DIR__) . '/src/repositories/NotificationRepository.php';
 
 session_start([
     'cookie_httponly' => true,
@@ -38,10 +39,11 @@ $userRepository = null;
 $getUserRepository = static function () use (&$userRepository, $getDatabase): UserRepository {
     return $userRepository ??= new UserRepository($getDatabase());
 };
+$getNotificationRepository = static fn (): NotificationRepository => new NotificationRepository($getDatabase());
 
-$controllerFactory = static function (string $class) use ($getDatabase, $getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository): AppController {
+$controllerFactory = static function (string $class) use ($getDatabase, $getProjectRepository, $getTaskRepository, $getTimeEntryRepository, $getUserRepository, $getNotificationRepository): AppController {
     return match ($class) {
-        AuthController::class => new AuthController($getUserRepository),
+        AuthController::class => new AuthController($getUserRepository, $getNotificationRepository),
         ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
         TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository()),
         DashboardController::class => new DashboardController(
@@ -58,11 +60,16 @@ $controllerFactory = static function (string $class) use ($getDatabase, $getProj
 $authorize = static function (string $class) use ($getUserRepository): bool {
     $userId = $_SESSION['user_id'] ?? null;
     $stamp = $_SESSION['auth_stamp'] ?? null;
-    if (is_int($userId) && is_string($stamp) && $getUserRepository()->matchesSession($userId, $stamp)) {
+    $accountLabel = is_int($userId) && is_string($stamp)
+        ? $getUserRepository()->sessionDisplayLabel($userId, $stamp)
+        : null;
+    unset($_SESSION['user_email'], $_SESSION['display_name']);
+    if ($accountLabel !== null) {
+        $_SESSION['user_display_label'] = $accountLabel;
         return true;
     }
 
-    unset($_SESSION['user_id'], $_SESSION['auth_stamp']);
+    unset($_SESSION['user_id'], $_SESSION['auth_stamp'], $_SESSION['user_display_label']);
     if ($class === WorkspaceApiController::class) {
         http_response_code(401);
         header('Content-Type: application/json; charset=UTF-8');

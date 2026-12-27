@@ -5,7 +5,7 @@
     }
 
     const rows = [...document.querySelectorAll('[data-project-stage]')];
-    const controls = count.closest('[hidden]');
+    const controls = count.closest('.workspace-field');
     function updateRows() {
         for (const row of rows) {
             const enabled = Number(row.dataset.projectStage) <= Number(count.value);

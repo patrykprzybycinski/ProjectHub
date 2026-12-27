@@ -19,15 +19,12 @@ foreach ($tasks as $task) {
             <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#back"/></svg></span>
             Wróć do projektów
         </a>
-        <div class="workspace-actions">
-            <a class="workspace-action workspace-action--secondary" href="/projects/<?= $project->getId() ?>/edit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#edit"/></svg> Edytuj</a>
-            <a class="workspace-action" href="/tasks/new?project_id=<?= $project->getId() ?>"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg> Dodaj zadanie</a>
-        </div>
+        <a class="workspace-action" href="/projects/<?= $project->getId() ?>/edit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#edit"/></svg> Edytuj projekt</a>
     </div>
 
     <header class="workspace-heading">
         <div>
-            <span class="project-code">#<?= $project->code ?></span>
+            <span class="project-code">#<?= Project::formatCode($project->code) ?></span>
             <h1><?= htmlspecialchars($project->getTitle(), ENT_QUOTES, 'UTF-8') ?></h1>
             <p class="workspace-description"><?= nl2br(htmlspecialchars($project->getDescription() ?? 'Brak opisu.', ENT_QUOTES, 'UTF-8')) ?></p>
         </div>
@@ -76,8 +73,8 @@ foreach ($tasks as $task) {
                 <p>Brak przypisanych osób.</p>
             <?php else: ?>
                 <ul class="workspace-team">
-                    <?php foreach ($members as $id => $email): ?>
-                        <li><?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?><?= (int) $id === $project->managerId ? ' · Kierownik' : '' ?></li>
+                    <?php foreach ($members as $id => $name): ?>
+                        <li><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?><?= (int) $id === $project->managerId ? ' · Kierownik' : '' ?></li>
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
@@ -120,3 +117,6 @@ foreach ($tasks as $task) {
         </div>
     </section>
 </main>
+<?php if (isset($projectEditor)): ?>
+    <?php require __DIR__ . '/partials/project-editor.html.php'; ?>
+<?php endif; ?>

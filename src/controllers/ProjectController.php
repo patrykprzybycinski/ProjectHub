@@ -8,6 +8,11 @@ require_once dirname(__DIR__) . '/repositories/TaskRepository.php';
 
 final class ProjectController extends AppController
 {
+    private const DEADLINE_FILTERS = [
+        'overdue' => 'Po terminie', 'week' => 'Najbliższe 7 dni', 'month' => 'Najbliższe 30 dni', 'none' => 'Bez terminu',
+    ];
+    private const PROGRESS_FILTERS = ['empty' => 'Bez zadań', 'open' => 'Z otwartymi zadaniami', 'done' => 'Wszystkie zadania ukończone'];
+
     public function __construct(
         private ProjectRepository $projects,
         private TaskRepository $tasks,
@@ -16,18 +21,38 @@ final class ProjectController extends AppController
 
     public function index(): void
     {
+        $this->projectList();
+    }
+
+    private function projectList(?array $projectEditor = null, ?Project $cancelProject = null): void
+    {
+        $today = $this->today();
+        $options = [
+            'status' => Project::STATUSES,
+            'priority' => Project::PRIORITIES,
+            'deadline' => self::DEADLINE_FILTERS,
+            'client' => $this->projects->clientOptions(),
+            'manager' => $this->projects->managerOptions(),
+            'progress' => self::PROGRESS_FILTERS,
+        ];
+        $filters = [];
+        foreach ($options as $name => $choices) {
+            $value = $_GET[$name] ?? '';
+            $filters[$name] = is_string($value) && isset($choices[$value]) ? $value : '';
+        }
         $search = $_GET['q'] ?? '';
-        $search = is_string($search) && preg_match('/\A[^\x00]{0,150}\z/u', $search) === 1 ? trim($search) : '';
-        $status = $_GET['status'] ?? '';
-        $status = is_string($status) && isset(Project::STATUSES[$status]) ? $status : '';
+        $filters['q'] = is_string($search) && preg_match('/\A[^\x00]{0,150}\z/u', $search) === 1 ? trim($search) : '';
 
         $this->render('projects', [
             'pageTitle' => 'Projekty',
             'workspaceSection' => '/projects',
-            'projectCards' => $this->projects->overview($search, $status),
-            'search' => $search,
-            'statusFilter' => $status,
-            'today' => $this->today()->format('Y-m-d'),
+            'projectCards' => $this->projects->overview($filters, $today),
+            'filters' => $filters,
+            'filterOptions' => $options,
+            'hasFilters' => count(array_filter($filters, static fn (string $value): bool => $value !== '')) > 0,
+            'today' => $today->format('Y-m-d'),
+            'projectEditor' => $projectEditor,
+            'cancelProject' => $cancelProject,
         ]);
     }
 
@@ -38,6 +63,12 @@ final class ProjectController extends AppController
             $this->notFound();
             return;
         }
+        $this->projectDetails($project);
+    }
+
+    private function projectDetails(Project $project, ?array $projectEditor = null): void
+    {
+        $id = $project->getId();
         $this->render('project', [
             'pageTitle' => $project->getTitle(),
             'workspaceSection' => '/projects',
@@ -46,6 +77,7 @@ final class ProjectController extends AppController
             'stages' => $this->projects->stages($id),
             'today' => $this->today()->format('Y-m-d'),
             'members' => $this->projects->members($id),
+            'projectEditor' => $projectEditor,
         ]);
     }
 
@@ -135,6 +167,7 @@ final class ProjectController extends AppController
         $values = [];
         try {
             $values = $this->projectValues($defaults);
+            $this->validateWorkflow($values);
             $managerId = $values['manager_id'] === '' ? null : (int) $values['manager_id'];
             $project = new Project(
                 $id,
@@ -146,8 +179,8 @@ final class ProjectController extends AppController
                 managerId: $managerId,
                 client: $values['client'] === '' ? null : $values['client'],
                 priority: $values['priority'],
+                code: (int) $values['code'],
             );
-            $this->validateWorkflow($values);
             if ($id === null) {
                 $this->projects->save($project, $values['stages'], $values['members']);
             } elseif (!$this->projects->update($project, $values['stages'], $values['members'])) {
@@ -159,14 +192,19 @@ final class ProjectController extends AppController
             $this->form($existing, $exception->getMessage(), $values + $defaults);
             return;
         } catch (PDOException $exception) {
-            if ($exception->getCode() !== '23503') {
+            $error = match ($exception->getCode()) {
+                '23503' => 'Jedno z wybranych kont już nie istnieje.',
+                '23505' => 'Ten kod projektu jest już zajęty. Wpisz inny kod.',
+                default => null,
+            };
+            if ($error === null) {
                 throw $exception;
             }
             http_response_code(422);
-            $this->form($existing, 'Jedno z wybranych kont już nie istnieje.', $values + $defaults);
+            $this->form($existing, $error, $values + $defaults);
             return;
         }
-        header('Location: /projects/' . $project->getId(), true, 303);
+        $this->redirectWithSuccess('/projects/' . $project->getId(), $id === null ? 'Dodano projekt.' : 'Zapisano zmiany projektu.');
     }
 
     public function delete(int $id): void
@@ -178,7 +216,33 @@ final class ProjectController extends AppController
             $this->notFound();
             return;
         }
-        header('Location: /projects', true, 303);
+        $this->redirectWithSuccess('/projects', 'Usunięto projekt.');
+    }
+
+    public function confirmCancel(int $id): void
+    {
+        $project = $this->projects->find($id);
+        if ($project === null) {
+            $this->notFound();
+            return;
+        }
+        if ($project->getStatus() === 'cancelled') {
+            header('Location: /projects', true, 303);
+            return;
+        }
+        $this->projectList(cancelProject: $project);
+    }
+
+    public function cancel(int $id): void
+    {
+        if (!$this->verifyCsrf()) {
+            return;
+        }
+        if (!$this->projects->cancel($id)) {
+            $this->notFound();
+            return;
+        }
+        $this->redirectWithSuccess('/projects', 'Anulowano projekt.');
     }
 
     private function projectDefaults(?Project $project): array
@@ -197,6 +261,7 @@ final class ProjectController extends AppController
             'manager_id' => (string) $project?->managerId,
             'client' => $project?->client ?? '',
             'priority' => $project?->priority ?? 'normal',
+            'code' => $project?->code === null ? '' : Project::formatCode($project->code),
             'stages' => $stages,
             'members' => $id === null ? [] : array_map('intval', array_keys($this->projects->members($id))),
         ];
@@ -252,6 +317,9 @@ final class ProjectController extends AppController
 
     private function validateWorkflow(array $values): void
     {
+        if (preg_match('/\A(?:[0-9]{5}|[1-9][0-9]{5})\z/', $values['code']) !== 1 || $values['code'] === '00000') {
+            throw new InvalidArgumentException('Podaj kod od 00001 do 999999.');
+        }
         foreach (['start_date', 'due_date'] as $field) {
             if ($values[$field] !== '' && !$this->isValidDate($values[$field])) {
                 throw new InvalidArgumentException('Podaj prawidłowe daty projektu.');
@@ -286,15 +354,28 @@ final class ProjectController extends AppController
     private function form(?Project $project = null, ?string $error = null, array $values = []): void
     {
         $projectId = $project?->getId();
-        $this->render('project-create', [
-            'pageTitle' => $projectId === null ? 'Nowy projekt' : 'Edycja projektu',
-            'workspaceSection' => '/projects',
+        if ($values === []) {
+            $values = $this->projectDefaults($project);
+            if ($projectId === null) {
+                $suggestion = $this->projects->firstAvailableCode();
+                $values['code'] = $suggestion === null ? '' : Project::formatCode($suggestion);
+            }
+        }
+        $fromList = $project === null || ($_GET['from'] ?? null) === 'list';
+        $editor = [
+            'editorTitle' => $projectId === null ? 'Nowy projekt' : 'Edycja projektu',
             'projectId' => $projectId,
-            'projectCode' => $project?->code,
+            'returnUrl' => $fromList ? '/projects' : '/projects/' . $projectId,
+            'action' => $projectId === null ? '/projects' : '/projects/' . $projectId . '/update' . ($fromList ? '?from=list' : ''),
             'users' => $this->projects->availableUsers(),
-            'values' => $values === [] ? $this->projectDefaults($project) : $values,
+            'values' => $values,
             'error' => $error,
-        ]);
+        ];
+        if ($fromList) {
+            $this->projectList($editor);
+        } else {
+            $this->projectDetails($project, $editor);
+        }
     }
 
     private function verifyCsrf(): bool

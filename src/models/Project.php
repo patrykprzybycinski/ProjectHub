@@ -12,6 +12,7 @@ final class Project
         'planned' => 'Planowane',
         'active' => 'W realizacji',
         'completed' => 'Ukończono',
+        'cancelled' => 'Anulowany',
     ];
 
     public function __construct(
@@ -47,6 +48,11 @@ final class Project
     public static function taskProgress(int $completed, int $total): ?int
     {
         return $total > 0 ? (int) round(100 * $completed / $total) : null;
+    }
+
+    public static function formatCode(int $code): string
+    {
+        return sprintf('%05d', $code);
     }
 
     public function getId(): ?int
@@ -96,6 +102,7 @@ final class Project
         return match ($this->status) {
             'active' => 'active',
             'completed' => 'done',
+            'cancelled' => 'cancelled',
             default => 'pending',
         };
     }

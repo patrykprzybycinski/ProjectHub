@@ -10,6 +10,8 @@ $routing->get('/projects/{id}/stages/{stage}', ProjectController::class, 'board'
 $routing->post('/projects/{id}/stages/{stage}/tasks/{taskId}/move', ProjectController::class, 'moveTask');
 $routing->get('/projects/{id}/edit', ProjectController::class, 'edit');
 $routing->post('/projects/{id}/update', ProjectController::class, 'update');
+$routing->get('/projects/{id}/cancel', ProjectController::class, 'confirmCancel');
+$routing->post('/projects/{id}/cancel', ProjectController::class, 'cancel');
 $routing->post('/projects/{id}/delete', ProjectController::class, 'delete');
 $routing->get('/', DefaultController::class, 'index', requiresLogin: false);
 $routing->get('/login', AuthController::class, 'showLogin', requiresLogin: false);

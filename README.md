@@ -20,11 +20,11 @@ kolejnych modułów.
 
 | Obszar | Co robi |
 |---|---|
-| Panel główny | Najbliższe terminy, zadania na dziś, aktywne projekty i ogłoszenia zapisane w bazie. |
-| Projekty | Klikalne karty z terminem, klientem, kierownikiem, etapami i postępem. Tworzenie, wyszukiwanie, filtrowanie, edycja i usuwanie projektów. |
-| Zadania | Widok zadań przypisanych do zalogowanej osoby i osobny widok wszystkich zadań zespołu. Karty pokazują status, termin, projekt, etap i przypisaną osobę. |
-| Czas pracy | Karty z datą, zalogowanym czasem i opisem pracy. Podsumowania za dzień, tydzień i miesiąc oraz dodawanie, edycja i usuwanie wpisów. |
-| Konto | Logowanie, rejestracja, zmiana hasła w ustawieniach i odzyskiwanie dostępu. |
+| Panel główny | Powitanie z liczbą otwartych zadań użytkownika, liczbą terminów na dziś i skrótami do zadań. Terminy zespołu, aktywne projekty i ogłoszenia z formatowaniem tekstu. |
+| Projekty | Klikalne karty z terminem, klientem, kierownikiem, etapami i postępem. Wyszukiwanie i łączenie filtrów statusu, priorytetu, terminu, klienta, kierownika oraz postępu. |
+| Zadania | Planowanie zadań na Kanbanie, przypisywanie kilku osób z zespołu i filtrowanie własnych zadań po projekcie. |
+| Czas pracy | Logowanie czasu przy zadaniu, filtrowanie własnych wpisów po projekcie i miesiącu oraz podsumowania, edycja i usuwanie wpisów. |
+| Konto | Logowanie, rejestracja i odzyskiwanie dostępu. Profil w pasku bocznym prowadzi do ustawień z sekcjami Profil, Wygląd, Powiadomienia i Bezpieczeństwo. |
 | API JSON | Pobieranie i wyszukiwanie projektów oraz zadań z bazy. |
 
 ## Tech stack
@@ -101,7 +101,7 @@ erDiagram
         bigint id PK
         varchar_150 title "NOT NULL"
         text description "NULL"
-        varchar_20 status "planned, active, completed"
+        varchar_20 status "planned, active, completed, cancelled"
         timestamptz created_at "NOT NULL"
         timestamptz updated_at "NOT NULL"
     }
@@ -110,7 +110,10 @@ erDiagram
         bigint project_id FK "NULL, ON DELETE SET NULL"
         varchar_150 title "NOT NULL"
         varchar_20 status "pending, active, review, blocked, done"
+        date start_date "NULL"
         date due_date "NULL"
+        numeric estimate_hours "NULL"
+        varchar_12 priority "low, normal, high"
         timestamptz created_at "NOT NULL"
     }
 ```
@@ -121,27 +124,51 @@ reprezentuje rekord. Router korzysta z fabryki kontrolerów zdefiniowanej
 w `public/index.php`, która przekazuje gotowe repozytorium. Definicje tras i wymagania dostępu są w `src/routes.php`.
 
 Formularz `/projects/new` zapisuje dane projektu, klienta, kierownika, zespół,
-priorytet i harmonogram. Projekt otrzymuje sześciocyfrowy kod i może mieć od
-1 do 10 etapów z własnymi terminami. Domyślnie ma pięć etapów. Formularze
+priorytet i harmonogram. Formularz podpowiada pierwszy wolny kod od `00001`.
+Kod jest unikalny i można go zmienić podczas tworzenia lub edycji projektu.
+Dotychczasowe kody sześciocyfrowe zachowują swoje wartości. Projekt może mieć
+od 1 do 10 etapów z własnymi terminami. Domyślnie ma pięć etapów. Formularze
 obszaru roboczego mają wspólne listy rozwijane i kalendarze ProjectHub w jasnym
 i ciemnym motywie. Bez JavaScriptu działają standardowe pola przeglądarki.
 
 Kliknięcie dowolnego miejsca na karcie otwiera szczegóły projektu. Lista
 umożliwia wyszukiwanie po nazwie, kodzie, kliencie lub kierowniku oraz
-filtrowanie po statusie. Edycja i usuwanie są dostępne na stronie projektu.
+łączenie filtrów. Termin końcowy można filtrować według zaległości, najbliższych
+7 lub 30 dni oraz braku terminu. Na karcie można edytować projekt i po potwierdzeniu
+zmienić jego status na „Anulowany”. Anulowany projekt nadal zawiera swoje
+zadania, a status można zmienić w edycji. Usuwanie jest dostępne w szczegółach.
 Tablica Kanban każdego etapu ma pięć kolumn: Do zrobienia, W toku,
-Do weryfikacji, Zablokowane i Zakończone.
+Do weryfikacji, Zablokowane i Zakończone. Kolumny wypełniają wolne miejsce
+w pionie. Na węższych ekranach tablicę można przewijać w poziomie.
 Formularze modyfikujące dane korzystają z tokenu CSRF i przekierowania HTTP 303
 po udanym zapisie. Odpowiedź API `GET /api/projects` oraz
 `POST /api/projects/search` również korzysta z bazy. Pole JSON `name` zachowuje
 nazwę projektu, `statusCode` zawiera kod statusu. `progress` ma wartość `100`
 dla ukończonego projektu i `null` dla pozostałych statusów.
 
-Formularz `/tasks/new` zapisuje zadanie. Lista `/tasks` pokazuje zadania
-przypisane do zalogowanej osoby. Przełącznik **Wszystkie zadania** otwiera
-`/tasks?scope=all`, gdzie są też zadania bez przypisania. Tablice projektów
-i API obejmują zadania zespołu. Po usunięciu projektu jego zadania zachowują
-się na liście wszystkich zadań.
+Zadanie dodaje się w oknie nad tablicą Kanban konkretnego etapu. Formularz
+przypisuje zadanie do projektu i etapu tej tablicy. Można wybrać kilka osób
+z zespołu projektu, dodać opis, termin rozpoczęcia i zakończenia, estymację
+w godzinach i priorytet. Widok `/tasks` pokazuje zadania przypisane do
+zalogowanej osoby. Tablice projektów i API obejmują zadania zespołu.
+Kliknięcie karty w Kanbanie otwiera szczegóły i edycję zadania. Pasek na karcie
+pokazuje łączny zalogowany czas względem estymacji. Osoby przypisane do zadania
+mogą zapisywać czas w szczegółach, gdzie jest też historia wpisów zespołu.
+Edycja otwiera się nad szczegółami zadania, a historia pokazuje do dwóch wpisów
+przed przewinięciem pozostałych.
+„Mój czas” pokazuje własne wpisy wraz z zadaniem, projektem i etapem. Wybór
+miesiąca we wspólnym kalendarzu pokazuje sumę za ten okres z uwzględnieniem wybranego projektu. Wpisy sprzed
+tej zmiany nadal są dostępne. Potwierdzenia akcji pojawiają się u dołu ekranu.
+
+Rejestracja wymaga nazwy użytkownika, adresu e-mail, hasła i jego potwierdzenia.
+Podana nazwa pojawia się w pasku bocznym, przy wyborze kierownika i członków
+zespołu oraz przy osobach przypisanych do zadań. Można ją zmienić w sekcji Profil.
+Istniejące konta bez nazwy są wyświetlane jako „Użytkownik #ID”. Adres e-mail
+służy do logowania i odzyskiwania dostępu. Sekcja
+Powiadomienia zapisuje osobne preferencje dotyczące zadań przypisanych do
+użytkownika, terminów w ciągu siedmiu dni oraz ogłoszeń. Wybrane informacje
+są pokazywane w aplikacji na stronie ustawień. Wysyłka powiadomień e-mail
+nie jest jeszcze dostępna.
 
 ### Sprawdzenie laboratorium
 
@@ -165,7 +192,7 @@ się na liście wszystkich zadań.
    ```
 
    ```sql
-   INSERT INTO projects (title, status) VALUES ('Sprawdzenie statusu', 'invalid');
+   INSERT INTO projects (title, status, code) VALUES ('Sprawdzenie statusu', 'invalid', 999999);
    ```
 
 ## Struktura projektu
@@ -184,6 +211,12 @@ ProjectHub/
 │   ├── 09-create-announcements.sql
 │   ├── 10-expand-project-planning.sql
 │   ├── 11-remove-demo-data.sql
+│   ├── 12-add-account-settings.sql
+│   ├── 13-allow-editable-project-codes.sql
+│   ├── 14-add-cancelled-project-status.sql
+│   ├── 15-link-time-entries-to-tasks.sql
+│   ├── 16-expand-task-planning.sql
+│   ├── 17-format-announcements.sql
 │   └── migrate.php
 ├── docker/
 │   ├── db/
@@ -201,27 +234,39 @@ ProjectHub/
 │   ├── icons/
 │   │   └── workspace.svg
 │   ├── js/
+│   │   ├── announcement-editor.js
+│   │   ├── dashboard-my-work.js
 │   │   ├── login-intro.js
 │   │   ├── project-kanban.js
 │   │   ├── project-stages.js
 │   │   ├── task-filters.js
 │   │   ├── task-project-options.js
+│   │   ├── task-time-history.js
 │   │   ├── theme.js
 │   │   ├── workspace-account.js
 │   │   ├── workspace-editor.js
 │   │   ├── workspace-pickers.js
-│   │   └── workspace-sidebar.js
+│   │   ├── workspace-sidebar.js
+│   │   └── workspace-toast.js
 │   ├── views/
 │   │   ├── partials/
 │   │   │   ├── csrf-field.html.php
+│   │   │   ├── dashboard-my-work.html.php
 │   │   │   ├── editor-actions.html.php
-│   │   │   └── editor-header.html.php
+│   │   │   ├── editor-header.html.php
+│   │   │   ├── project-editor.html.php
+│   │   │   ├── project-filter.html.php
+│   │   │   ├── task-editor.html.php
+│   │   │   ├── task-estimate.html.php
+│   │   │   └── time-entry-fields.html.php
+│   │   ├── announcement-create.html.php
 │   │   ├── dashboard.html.php
 │   │   ├── forgot-password.html.php
 │   │   ├── layout.html.php
 │   │   ├── login.html.php
 │   │   ├── not-found.html.php
 │   │   ├── project-board.html.php
+│   │   ├── project-cancel.html.php
 │   │   ├── project-create.html.php
 │   │   ├── project.html.php
 │   │   ├── projects.html.php
@@ -230,6 +275,7 @@ ProjectHub/
 │   │   ├── server-error.html.php
 │   │   ├── settings.html.php
 │   │   ├── task-create.html.php
+│   │   ├── task-details.html.php
 │   │   ├── task-list.html.php
 │   │   ├── tasks.html.php
 │   │   ├── theme-toggle.html.php
@@ -254,12 +300,14 @@ ProjectHub/
 │   │   └── User.php
 │   ├── repositories/
 │   │   ├── AnnouncementRepository.php
+│   │   ├── NotificationRepository.php
 │   │   ├── ProjectRepository.php
 │   │   ├── TaskRepository.php
 │   │   ├── TimeEntryRepository.php
 │   │   └── UserRepository.php
 │   ├── Database.php
 │   ├── PasswordResetMailer.php
+│   ├── TaskDetailsPage.php
 │   └── routes.php
 ├── .gitignore
 ├── config.php

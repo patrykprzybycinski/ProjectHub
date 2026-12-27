@@ -7,6 +7,8 @@ require_once dirname(__DIR__) . '/repositories/AnnouncementRepository.php';
 
 final class DashboardController extends AppController
 {
+    private const FONTS = ['system' => 'Domyślna', 'serif' => 'Szeryfowa', 'mono' => 'Maszynowa'];
+
     public function __construct(
         private ProjectRepository $projects,
         private TaskRepository $tasks,
@@ -19,18 +21,34 @@ final class DashboardController extends AppController
         $this->dashboard();
     }
 
+    public function newAnnouncement(): void
+    {
+        $this->dashboard(editorOpen: true);
+    }
+
+    public function myWork(): void
+    {
+        $today = $this->today();
+        $myWork = $this->tasks->assignedWorkSummary($_SESSION['user_id'], $today->format('Y-m-d'));
+        header('Content-Type: text/html; charset=UTF-8');
+        require dirname(__DIR__, 2) . '/public/views/partials/dashboard-my-work.html.php';
+    }
+
     public function publishAnnouncement(): void
     {
         if (!$this->validCsrf()) {
             http_response_code(403);
-            $this->dashboard(error: 'Formularz wygasł. Spróbuj ponownie.');
+            $this->dashboard(editorOpen: true, error: 'Formularz wygasł. Spróbuj ponownie.');
             return;
         }
 
         $title = $_POST['title'] ?? null;
         $message = $_POST['message'] ?? null;
         $title = is_string($title) ? trim($title) : '';
-        $message = is_string($message) ? trim($message) : '';
+        $message = is_string($message) ? str_replace(["\r\n", "\r"], "\n", $message) : '';
+        $font = $_POST['font'] ?? 'system';
+        $font = is_string($font) && isset(self::FONTS[$font]) ? $font : 'system';
+        $formatting = $this->readFormatting($_POST['formatting'] ?? '', $message);
 
         $error = match (true) {
             !$this->validAnnouncementText($title, 120) => 'Tytuł musi mieć od 1 do 120 znaków.',
@@ -39,15 +57,17 @@ final class DashboardController extends AppController
         };
         if ($error !== null) {
             http_response_code(422);
-            $this->dashboard($title, $message, $error);
+            $this->dashboard(editorOpen: true, title: $title, message: $message, font: $font, formatting: $formatting, error: $error);
             return;
         }
 
-        $this->announcements->publish($_SESSION['user_id'], $title, $message);
-        header('Location: /dashboard#announcements', true, 303);
+        $this->announcements->publish($_SESSION['user_id'], $title, $message, $font, $formatting);
+        $this->redirectWithSuccess('/dashboard#announcements', 'Dodano ogłoszenie.');
     }
 
-    private function dashboard(string $title = '', string $message = '', ?string $error = null): void
+    private function dashboard(
+        bool $editorOpen = false, string $title = '', string $message = '', string $font = 'system', array $formatting = [], ?string $error = null,
+    ): void
     {
         $today = $this->today();
         $date = $today->format('Y-m-d');
@@ -58,16 +78,40 @@ final class DashboardController extends AppController
             'activeProjects' => $this->projects->findActive(),
             'upcomingTasks' => $this->tasks->findUpcoming($date),
             'todayTasks' => $this->tasks->findDueOn($date),
+            'myWork' => $this->tasks->assignedWorkSummary($_SESSION['user_id'], $date),
             'announcements' => $this->announcements->findRecent(),
             'announcementTitle' => $title,
             'announcementMessage' => $message,
             'announcementError' => $error,
+            'announcementEditorOpen' => $editorOpen,
+            'announcementFont' => $font,
+            'announcementFonts' => self::FONTS,
+            'announcementFormatting' => $formatting,
         ]);
+    }
+
+    private function readFormatting(mixed $raw, string $message): array
+    {
+        if (!is_string($raw) || $raw === '' || strlen($raw) > 160000) {
+            return [];
+        }
+        $runs = json_decode($raw, true, 8);
+        if (!is_array($runs) || !array_is_list($runs) || count($runs) > 2000) {
+            return [];
+        }
+        $formatting = [];
+        foreach ($runs as $run) {
+            if (!is_array($run) || !is_string($run['text'] ?? null)) {
+                return [];
+            }
+            $formatting[] = ['text' => $run['text'], 'bold' => ($run['bold'] ?? null) === true, 'italic' => ($run['italic'] ?? null) === true];
+        }
+        return implode('', array_column($formatting, 'text')) === $message ? $formatting : [];
     }
 
     private function validAnnouncementText(string $text, int $maxLength): bool
     {
         $length = preg_match_all('/./us', $text);
-        return $length !== false && $length > 0 && $length <= $maxLength && !str_contains($text, "\0");
+        return $length !== false && trim($text) !== '' && $length <= $maxLength && !str_contains($text, "\0");
     }
 }

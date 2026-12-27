@@ -10,7 +10,7 @@ final class AuthController extends AppController
 {
     private const DUMMY_PASSWORD_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
 
-    public function __construct(private Closure $getUserRepository)
+    public function __construct(private Closure $getUserRepository, private Closure $getNotificationRepository)
     {
     }
 
@@ -76,9 +76,61 @@ final class AuthController extends AppController
 
     public function showSettings(): void
     {
-        $passwordChanged = $_SESSION['settings_password_changed'] ?? false;
-        unset($_SESSION['settings_password_changed']);
-        $this->settingsForm(passwordChanged: $passwordChanged);
+        $requestedSection = $_GET['section'] ?? null;
+        $section = is_string($requestedSection) && in_array($requestedSection, ['profile', 'security', 'notifications'], true)
+            ? $requestedSection : 'appearance';
+        $this->settingsForm(section: $section);
+    }
+
+    public function saveProfile(): void
+    {
+        if (!$this->validCsrf()) {
+            http_response_code(403);
+            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.', section: 'profile');
+            return;
+        }
+
+        $name = $_POST['display_name'] ?? null;
+        if (!is_string($name)) {
+            http_response_code(422);
+            $this->settingsForm('Podaj prawidłową nazwę użytkownika.', section: 'profile');
+            return;
+        }
+        $name = trim($name);
+        if ($name !== '' && !$this->validDisplayName($name)) {
+            http_response_code(422);
+            $this->settingsForm('Nazwa musi mieć od 2 do 80 znaków albo pozostać pusta.', section: 'profile', displayName: $name);
+            return;
+        }
+
+        ($this->getUserRepository)()->updateDisplayName($_SESSION['user_id'], $name === '' ? null : $name);
+        $this->redirectWithSuccess('/settings?section=profile', 'Zapisano profil.');
+    }
+
+    public function saveNotifications(): void
+    {
+        if (!$this->validCsrf()) {
+            http_response_code(403);
+            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.', section: 'notifications');
+            return;
+        }
+
+        $keys = ['notify_tasks', 'notify_deadlines', 'notify_announcements'];
+        foreach ($keys as $key) {
+            if (isset($_POST[$key]) && $_POST[$key] !== '1') {
+                http_response_code(422);
+                $this->settingsForm('Nieprawidłowe ustawienia powiadomień.', section: 'notifications');
+                return;
+            }
+        }
+
+        ($this->getUserRepository)()->updateNotifications(
+            $_SESSION['user_id'],
+            isset($_POST['notify_tasks']),
+            isset($_POST['notify_deadlines']),
+            isset($_POST['notify_announcements']),
+        );
+        $this->redirectWithSuccess('/settings?section=notifications', 'Zapisano ustawienia powiadomień.');
     }
 
     public function changePassword(): void
@@ -127,17 +179,39 @@ final class AuthController extends AppController
         $this->renewSession();
         $_SESSION['user_id'] = $userId;
         $_SESSION['auth_stamp'] = hash('sha256', $newHash);
-        $_SESSION['settings_password_changed'] = true;
-        header('Location: /settings', true, 303);
+        $this->redirectWithSuccess('/settings?section=security', 'Zmieniono hasło.');
     }
 
-    private function settingsForm(?string $error = null, bool $passwordChanged = false): void
+    private function settingsForm(
+        ?string $error = null,
+        string $section = 'security',
+        ?string $displayName = null,
+    ): void
     {
+        $settings = ($this->getUserRepository)()->settings($_SESSION['user_id']);
+        if ($settings === null) {
+            throw new RuntimeException('Nie znaleziono konta użytkownika.');
+        }
+        $notifications = [];
+        if ($section === 'notifications') {
+            $repository = ($this->getNotificationRepository)();
+            $today = $this->today();
+            $notifications = [
+                'tasks' => $settings['notify_tasks'] ? $repository->assignedTasks($_SESSION['user_id']) : [],
+                'deadlines' => $settings['notify_deadlines']
+                    ? $repository->deadlines($_SESSION['user_id'], $today->format('Y-m-d'), $today->modify('+7 days')->format('Y-m-d'))
+                    : [],
+                'announcements' => $settings['notify_announcements'] ? $repository->announcements() : [],
+            ];
+        }
         $this->render('settings', [
             'pageTitle' => 'Ustawienia',
             'workspaceSection' => '/settings',
+            'settingsSection' => $section,
             'error' => $error,
-            'passwordChanged' => $passwordChanged,
+            'settings' => $settings,
+            'displayName' => $displayName ?? $settings['display_name'] ?? '',
+            'notifications' => $notifications,
         ]);
     }
 
@@ -155,19 +229,28 @@ final class AuthController extends AppController
         }
 
         $email = $this->readEmail();
+        $name = $_POST['display_name'] ?? null;
+        $name = is_string($name) ? trim($name) : '';
         $password = $_POST['password'] ?? null;
-        $error = !$this->validEmail($email) ? 'Podaj prawidłowy adres e-mail.' : $this->passwordError($password);
+        $error = match (true) {
+            !$this->validDisplayName($name) => 'Podaj nazwę użytkownika od 2 do 80 znaków.',
+            !$this->validEmail($email) => 'Podaj prawidłowy adres e-mail.',
+            default => $this->passwordError($password),
+        };
+        if ($error === null && $password !== ($_POST['password_confirmation'] ?? null)) {
+            $error = 'Oba hasła muszą być takie same.';
+        }
         if ($error !== null) {
             http_response_code(422);
-            $this->registrationForm($error, $email);
+            $this->registrationForm($error, $email, $name);
             return;
         }
 
         $users = ($this->getUserRepository)();
-        $user = new User(null, $email, password_hash($password, PASSWORD_BCRYPT));
+        $user = new User(null, $email, password_hash($password, PASSWORD_BCRYPT), displayName: $name);
         if (!$users->save($user)) {
             http_response_code(422);
-            $this->registrationForm('Ten adres e-mail jest już zajęty.', $email);
+            $this->registrationForm('Ten adres e-mail jest już zajęty.', $email, $name);
             return;
         }
 
@@ -282,9 +365,14 @@ final class AuthController extends AppController
         $this->render('login', ['pageTitle' => 'Logowanie', 'error' => $error, 'email' => $email, 'notice' => $notice]);
     }
 
-    private function registrationForm(?string $error = null, string $email = ''): void
+    private function registrationForm(?string $error = null, string $email = '', string $displayName = ''): void
     {
-        $this->render('register', ['pageTitle' => 'Rejestracja', 'error' => $error, 'email' => $email]);
+        $this->render('register', [
+            'pageTitle' => 'Rejestracja',
+            'error' => $error,
+            'email' => $email,
+            'displayName' => $displayName,
+        ]);
     }
 
     private function forgotPasswordForm(?string $error = null, string $email = '', bool $requested = false): void
@@ -311,6 +399,12 @@ final class AuthController extends AppController
     private function validEmail(string $email): bool
     {
         return strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    private function validDisplayName(string $name): bool
+    {
+        $length = preg_match_all('/./us', $name);
+        return $length !== false && $length >= 2 && $length <= 80 && preg_match('/\p{C}/u', $name) === 0;
     }
 
     private function passwordError(#[SensitiveParameter] mixed $password): ?string

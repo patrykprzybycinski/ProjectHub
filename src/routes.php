@@ -18,6 +18,8 @@ $routing->get('/register', AuthController::class, 'showRegister', requiresLogin:
 $routing->post('/register', AuthController::class, 'register', requiresLogin: false);
 $routing->post('/logout', AuthController::class, 'logout', requiresLogin: false);
 $routing->get('/settings', AuthController::class, 'showSettings');
+$routing->post('/settings/profile', AuthController::class, 'saveProfile');
+$routing->post('/settings/notifications', AuthController::class, 'saveNotifications');
 $routing->post('/settings/password', AuthController::class, 'changePassword');
 $routing->get('/forgot-password', AuthController::class, 'showForgotPassword', requiresLogin: false);
 $routing->post('/forgot-password', AuthController::class, 'sendResetLink', requiresLogin: false);

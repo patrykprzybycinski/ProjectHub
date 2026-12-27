@@ -9,6 +9,7 @@ final class User
         private string $email,
         private string $passwordHash,
         private ?DateTimeImmutable $createdAt = null,
+        private ?string $displayName = null,
     ) {
         $this->email = strtolower(trim($email));
         if (strlen($this->email) > 254 || filter_var($this->email, FILTER_VALIDATE_EMAIL) === false) {
@@ -29,6 +30,11 @@ final class User
     public function getPasswordHash(): string
     {
         return $this->passwordHash;
+    }
+
+    public function getDisplayName(): ?string
+    {
+        return $this->displayName;
     }
 
     public function getCreatedAt(): ?DateTimeImmutable

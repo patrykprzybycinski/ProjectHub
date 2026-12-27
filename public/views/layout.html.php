@@ -53,6 +53,7 @@
             '/time' => ['Mój czas', 'clock'],
             '/tasks' => ['Moje zadania', 'check-circle'],
         ];
+        $accountName = $_SESSION['user_display_label'] ?? null;
         $sectionLabel = $workspaceSection === '/settings' ? 'Ustawienia' : $navigation[$workspaceSection][0];
         $sectionTitleTag = in_array($template, ['dashboard', 'projects', 'time', 'tasks', 'settings'], true)
             ? 'h1'
@@ -72,10 +73,18 @@
                     </a>
                 <?php endforeach; ?>
             </nav>
-            <button class="workspace-sidebar-toggle" type="button" aria-controls="workspace-navigation" aria-expanded="true" aria-label="Zwiń pasek boczny" title="Zwiń pasek boczny" hidden>
-                <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#chevron"/></svg>
-                <span class="workspace-sidebar-label">Zwiń pasek</span>
-            </button>
+            <div class="workspace-sidebar-footer">
+                <button class="workspace-sidebar-toggle" type="button" aria-controls="workspace-navigation" aria-expanded="true" aria-label="Zwiń pasek boczny" title="Zwiń pasek boczny" hidden>
+                    <svg class="workspace-glyph" width="18" height="18" aria-hidden="true"><use href="/icons/workspace.svg#chevron"/></svg>
+                    <span class="workspace-sidebar-label">Zwiń pasek</span>
+                </button>
+                <?php if ($accountName !== null): ?>
+                    <a class="workspace-sidebar-profile" href="/settings?section=profile" aria-label="Ustawienia konta <?= htmlspecialchars($accountName, ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars($accountName, ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="workspace-profile-icon" aria-hidden="true"><svg class="workspace-glyph"><use href="<?= $assetUrl('icons/workspace.svg') ?>#user"/></svg></span>
+                        <span class="workspace-sidebar-label workspace-profile-name"><?= htmlspecialchars($accountName, ENT_QUOTES, 'UTF-8') ?></span>
+                    </a>
+                <?php endif; ?>
+            </div>
         </aside>
         <div class="workspace-body">
             <header class="workspace-topbar">

@@ -6,6 +6,8 @@ require_once dirname(__DIR__) . '/models/User.php';
 
 final class UserRepository
 {
+    public const DISPLAY_LABEL_SQL = "COALESCE(NULLIF(btrim(users.display_name), ''), 'Użytkownik #' || users.id::text)";
+
     public function __construct(private PDO $database)
     {
     }
@@ -13,7 +15,7 @@ final class UserRepository
     public function findByEmail(string $email): ?User
     {
         $statement = $this->database->prepare(
-            'SELECT id, email, password_hash, created_at FROM users WHERE email = :email',
+            'SELECT id, email, password_hash, created_at, display_name FROM users WHERE email = :email',
         );
         $statement->execute(['email' => strtolower(trim($email))]);
         $row = $statement->fetch();
@@ -22,6 +24,7 @@ final class UserRepository
             $row['email'],
             $row['password_hash'],
             new DateTimeImmutable($row['created_at']),
+            $row['display_name'],
         );
     }
 
@@ -32,13 +35,14 @@ final class UserRepository
             throw new InvalidArgumentException('Użytkownik jest już zapisany.');
         }
         $statement = $this->database->prepare(
-            'INSERT INTO users (email, password_hash) VALUES (:email, :password_hash)
+            'INSERT INTO users (email, password_hash, display_name) VALUES (:email, :password_hash, :display_name)
              ON CONFLICT ON CONSTRAINT users_email_unique DO NOTHING
              RETURNING id, created_at',
         );
         $statement->execute([
             'email' => $user->getEmail(),
             'password_hash' => $user->getPasswordHash(),
+            'display_name' => $user->getDisplayName(),
         ]);
         $row = $statement->fetch();
         if ($row === false) {
@@ -48,10 +52,52 @@ final class UserRepository
         return true;
     }
 
-    public function matchesSession(int $id, string $stamp): bool
+    public function sessionDisplayLabel(int $id, string $stamp): ?string
     {
-        $passwordHash = $this->passwordHash($id);
-        return $passwordHash !== null && hash_equals(hash('sha256', $passwordHash), $stamp);
+        $statement = $this->database->prepare(
+            'SELECT password_hash, ' . self::DISPLAY_LABEL_SQL . ' AS display_label FROM users WHERE id = :id',
+        );
+        $statement->execute(['id' => $id]);
+        $row = $statement->fetch();
+        if ($row === false || !hash_equals(hash('sha256', $row['password_hash']), $stamp)) {
+            return null;
+        }
+        return $row['display_label'];
+    }
+
+    public function settings(int $id): ?array
+    {
+        $statement = $this->database->prepare(
+            'SELECT email, display_name, notify_tasks, notify_deadlines, notify_announcements FROM users WHERE id = :id',
+        );
+        $statement->execute(['id' => $id]);
+        $row = $statement->fetch();
+        if ($row === false) {
+            return null;
+        }
+        foreach (['notify_tasks', 'notify_deadlines', 'notify_announcements'] as $key) {
+            $row[$key] = in_array($row[$key], [true, 't', '1'], true);
+        }
+        return $row;
+    }
+
+    public function updateDisplayName(int $id, ?string $displayName): void
+    {
+        $statement = $this->database->prepare('UPDATE users SET display_name = :name WHERE id = :id');
+        $statement->execute(['id' => $id, 'name' => $displayName]);
+    }
+
+    public function updateNotifications(int $id, bool $tasks, bool $deadlines, bool $announcements): void
+    {
+        $statement = $this->database->prepare(
+            'UPDATE users SET notify_tasks = :tasks, notify_deadlines = :deadlines,
+                notify_announcements = :announcements WHERE id = :id',
+        );
+        $statement->bindValue(':id', $id, PDO::PARAM_INT);
+        $statement->bindValue(':tasks', $tasks, PDO::PARAM_BOOL);
+        $statement->bindValue(':deadlines', $deadlines, PDO::PARAM_BOOL);
+        $statement->bindValue(':announcements', $announcements, PDO::PARAM_BOOL);
+        $statement->execute();
     }
 
     public function passwordHash(int $id): ?string

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/models/Project.php';
+require_once __DIR__ . '/UserRepository.php';
 
 final class ProjectRepository
 {
@@ -11,6 +12,17 @@ final class ProjectRepository
 
     public function __construct(private PDO $database)
     {
+    }
+
+    public function firstAvailableCode(): ?int
+    {
+        $code = $this->database->query(
+            'SELECT candidate.code
+             FROM (SELECT 1 AS code UNION ALL SELECT code + 1 FROM projects WHERE code < 999999) candidate
+             WHERE NOT EXISTS (SELECT 1 FROM projects WHERE projects.code = candidate.code)
+             ORDER BY candidate.code LIMIT 1',
+        )->fetchColumn();
+        return $code === false ? null : (int) $code;
     }
 
     /** @return list<Project> */
@@ -23,14 +35,60 @@ final class ProjectRepository
     }
 
     /** @return list<array{project: Project, manager: ?string, stages: int, scheduledStages: int, totalTasks: int, doneTasks: int}> */
-    public function overview(string $search, string $status): array
+    public function overview(array $filters, DateTimeImmutable $today): array
     {
+        $managerName = UserRepository::DISPLAY_LABEL_SQL;
+        $conditions = [];
+        $parameters = [];
+        foreach (['status', 'priority', 'client', 'manager'] as $name) {
+            if ($filters[$name] === '') {
+                continue;
+            }
+            if ($name === 'manager' && $filters[$name] === 'unassigned') {
+                $conditions[] = 'p.manager_id IS NULL';
+            } elseif ($name === 'client' && $filters[$name] === 'unassigned') {
+                $conditions[] = 'p.client IS NULL';
+            } else {
+                $column = $name === 'manager' ? 'manager_id' : $name;
+                $conditions[] = "p.$column = :$name";
+                $parameters[$name] = $name === 'client' ? substr($filters[$name], 7) : $filters[$name];
+            }
+        }
+        if ($filters['q'] !== '') {
+            $conditions[] = "strpos(lower(concat_ws(' ', p.title, p.client, '#' || lpad(p.code::text, greatest(5, length(p.code::text)), '0'), {$managerName})), lower(:search)) > 0";
+            $parameters['search'] = $filters['q'];
+        }
+        switch ($filters['deadline']) {
+            case 'overdue':
+                $conditions[] = "p.due_date < :today AND p.status IN ('planned', 'active')";
+                $parameters['today'] = $today->format('Y-m-d');
+                break;
+            case 'week':
+            case 'month':
+                $conditions[] = 'p.due_date BETWEEN :today AND :until';
+                $parameters['today'] = $today->format('Y-m-d');
+                $parameters['until'] = $today->modify($filters['deadline'] === 'week' ? '+7 days' : '+30 days')->format('Y-m-d');
+                break;
+            case 'none':
+                $conditions[] = 'p.due_date IS NULL';
+                break;
+        }
+        $progressCondition = match ($filters['progress']) {
+            'empty' => 'tasks.total = 0',
+            'open' => 'tasks.done < tasks.total',
+            'done' => 'tasks.total > 0 AND tasks.done = tasks.total',
+            default => null,
+        };
+        if ($progressCondition !== null) {
+            $conditions[] = $progressCondition;
+        }
+        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
         $statement = $this->database->prepare(
-            "SELECT p.*, manager.email AS manager_email,
+            "SELECT p.*, {$managerName} AS manager_name,
                     stages.total AS stage_count, stages.scheduled AS scheduled_stages,
                     tasks.total AS task_count, tasks.done AS done_tasks
              FROM projects p
-             LEFT JOIN users manager ON manager.id = p.manager_id
+             LEFT JOIN users ON users.id = p.manager_id
              CROSS JOIN LATERAL (
                  SELECT count(*) AS total, count(due_date) AS scheduled
                  FROM project_stages WHERE project_id = p.id
@@ -39,21 +97,41 @@ final class ProjectRepository
                  SELECT count(*) AS total, count(*) FILTER (WHERE status = 'done') AS done
                  FROM tasks WHERE project_id = p.id
              ) tasks
-             WHERE (:status_filter = '' OR p.status = :status)
-               AND strpos(lower(concat_ws(' ', p.title, p.client, '#' || p.code::text, manager.email)), lower(:search)) > 0
-             ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END,
+             {$where}
+             ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
                       p.due_date NULLS LAST, p.id DESC",
         );
-        $statement->execute(['status_filter' => $status, 'status' => $status, 'search' => $search]);
+        $statement->execute($parameters);
 
         return array_map(fn (array $row): array => [
             'project' => $this->mapRowToProject($row),
-            'manager' => $row['manager_email'],
+            'manager' => $row['manager_name'],
             'stages' => (int) $row['stage_count'],
             'scheduledStages' => (int) $row['scheduled_stages'],
             'totalTasks' => (int) $row['task_count'],
             'doneTasks' => (int) $row['done_tasks'],
         ], $statement->fetchAll());
+    }
+
+    public function clientOptions(): array
+    {
+        $clients = $this->database->query(
+            'SELECT client FROM projects WHERE client IS NOT NULL GROUP BY client ORDER BY lower(client), client',
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $options = [];
+        foreach ($clients as $client) {
+            $options['client:' . $client] = $client;
+        }
+        return $options + ['unassigned' => 'Bez klienta'];
+    }
+
+    public function managerOptions(): array
+    {
+        return $this->database->query(
+            'SELECT users.id, ' . UserRepository::DISPLAY_LABEL_SQL . ' FROM users
+             WHERE EXISTS (SELECT 1 FROM projects WHERE manager_id = users.id)
+             ORDER BY lower(users.display_name) NULLS LAST, users.id',
+        )->fetchAll(PDO::FETCH_KEY_PAIR) + ['unassigned' => 'Bez kierownika'];
     }
 
     public function find(int $id): ?Project
@@ -81,8 +159,8 @@ final class ProjectRepository
             throw new InvalidArgumentException('Projekt jest już zapisany.');
         }
         $statement = $this->database->prepare(
-            'INSERT INTO projects (title, description, status, start_date, due_date, manager_id, client, priority)
-             VALUES (:title, :description, :status, :start_date, :due_date, :manager_id, :client, :priority)
+            'INSERT INTO projects (title, description, status, start_date, due_date, manager_id, client, priority, code)
+             VALUES (:title, :description, :status, :start_date, :due_date, :manager_id, :client, :priority, :code)
              RETURNING id, created_at, updated_at',
         );
         $row = $this->persistWorkflow($statement, $this->projectFields($project), $stages, $memberIds);
@@ -101,7 +179,7 @@ final class ProjectRepository
         $statement = $this->database->prepare(
             'UPDATE projects SET title = :title, description = :description,
                  status = :status, start_date = :start_date, due_date = :due_date,
-                 manager_id = :manager_id, client = :client, priority = :priority, updated_at = CURRENT_TIMESTAMP
+                 manager_id = :manager_id, client = :client, priority = :priority, code = :code, updated_at = CURRENT_TIMESTAMP
              WHERE id = :id RETURNING id, created_at, updated_at',
         );
         $row = $this->persistWorkflow(
@@ -128,6 +206,17 @@ final class ProjectRepository
         return $statement->rowCount() > 0;
     }
 
+    public function cancel(int $id): bool
+    {
+        $statement = $this->database->prepare(
+            "UPDATE projects SET status = 'cancelled',
+                updated_at = CASE WHEN status = 'cancelled' THEN updated_at ELSE CURRENT_TIMESTAMP END
+             WHERE id = :id",
+        );
+        $statement->execute(['id' => $id]);
+        return $statement->rowCount() === 1;
+    }
+
     /** @return array<int, array{name: string, dueDate: ?string}> */
     public function stages(int $projectId): array
     {
@@ -146,9 +235,9 @@ final class ProjectRepository
     public function members(int $projectId): array
     {
         $statement = $this->database->prepare(
-            'SELECT users.id, users.email FROM project_members
+            'SELECT users.id, ' . UserRepository::DISPLAY_LABEL_SQL . ' AS display_label FROM project_members
              JOIN users ON users.id = project_members.user_id
-             WHERE project_members.project_id = :id ORDER BY users.email',
+             WHERE project_members.project_id = :id ORDER BY lower(users.display_name) NULLS LAST, users.id',
         );
         $statement->execute(['id' => $projectId]);
         return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -156,7 +245,9 @@ final class ProjectRepository
 
     public function availableUsers(): array
     {
-        return $this->database->query('SELECT id, email FROM users ORDER BY email')->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $this->database->query(
+            'SELECT id, ' . UserRepository::DISPLAY_LABEL_SQL . ' FROM users ORDER BY lower(display_name) NULLS LAST, id',
+        )->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
     public function taskOptions(): array
@@ -167,11 +258,11 @@ final class ProjectRepository
             $options[$stage['project_id']]['stages'][$stage['position']] = $stage['name'];
         }
         $members = $this->database->query(
-            'SELECT project_id, users.id, users.email FROM project_members
-             JOIN users ON users.id = project_members.user_id ORDER BY users.email',
+            'SELECT project_id, users.id, ' . UserRepository::DISPLAY_LABEL_SQL . ' AS display_label FROM project_members
+             JOIN users ON users.id = project_members.user_id ORDER BY lower(users.display_name) NULLS LAST, users.id',
         );
         foreach ($members as $member) {
-            $options[$member['project_id']]['members'][$member['id']] = $member['email'];
+            $options[$member['project_id']]['members'][$member['id']] = $member['display_label'];
         }
         return $options;
     }
@@ -187,6 +278,7 @@ final class ProjectRepository
             'manager_id' => $project->managerId,
             'client' => $project->client,
             'priority' => $project->priority,
+            'code' => $project->code,
         ];
     }
 

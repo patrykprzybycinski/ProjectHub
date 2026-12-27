@@ -1,12 +1,10 @@
 <?php
 $editorIcon = 'folder';
-$returnUrl = $projectId === null ? '/projects' : '/projects/' . $projectId;
 $submitLabel = $projectId === null ? 'Dodaj projekt' : 'Zapisz zmiany';
 $destructiveAction = false;
 ?>
-<main>
     <dialog class="workspace-editor workspace-editor--project" aria-labelledby="editor-title" data-workspace-editor<?= $error !== null ? ' data-editor-unsaved' : '' ?> open>
-        <form method="post" action="<?= $projectId === null ? '/projects' : '/projects/' . $projectId . '/update' ?>">
+        <form method="post" action="<?= htmlspecialchars($action, ENT_QUOTES, 'UTF-8') ?>">
             <?php require __DIR__ . '/partials/editor-header.html.php'; ?>
             <div class="workspace-editor-body">
                 <?php if ($error !== null): ?>
@@ -43,7 +41,11 @@ $destructiveAction = false;
                             </select>
                         </div>
                     </div>
-                    <p class="workspace-meta"><?= $projectCode === null ? 'Sześciocyfrowy kod zostanie nadany po zapisaniu.' : 'Kod projektu: #' . $projectCode ?></p>
+                    <div class="workspace-field">
+                        <label for="project-code">Kod projektu</label>
+                        <input id="project-code" name="code" type="text" inputmode="numeric" pattern="(?!00000$)(?:[0-9]{5}|[1-9][0-9]{5})" maxlength="6" value="<?= htmlspecialchars($values['code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-describedby="project-code-help" required>
+                        <small class="workspace-meta" id="project-code-help">Kod można zmienić. Wpisz wolny numer, np. 00042.</small>
+                    </div>
                     <div class="workspace-field">
                         <label for="description">Cel i opis projektu <span>opcjonalnie</span></label>
                         <textarea id="description" name="description" rows="3"><?= htmlspecialchars($values['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></textarea>
@@ -68,15 +70,15 @@ $destructiveAction = false;
                         <label for="manager_id">Kierownik projektu</label>
                         <select id="manager_id" name="manager_id">
                             <option value="">Bez kierownika</option>
-                            <?php foreach ($users as $id => $email): ?>
-                                <option value="<?= $id ?>"<?= $values['manager_id'] === (string) $id ? ' selected' : '' ?>><?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php foreach ($users as $id => $name): ?>
+                                <option value="<?= $id ?>"<?= $values['manager_id'] === (string) $id ? ' selected' : '' ?>><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                     <p class="workspace-meta">Wybierz osoby, którym można przypisywać zadania. Kierownik automatycznie należy do zespołu.</p>
                     <div class="workspace-member-options">
-                        <?php foreach ($users as $id => $email): ?>
-                            <label><input type="checkbox" name="members[]" value="<?= $id ?>"<?= in_array((int) $id, $values['members'], true) ? ' checked' : '' ?>> <?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?></label>
+                        <?php foreach ($users as $id => $name): ?>
+                            <label><input type="checkbox" name="members[]" value="<?= $id ?>"<?= in_array((int) $id, $values['members'], true) ? ' checked' : '' ?>> <?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></label>
                         <?php endforeach; ?>
                     </div>
                 </fieldset>
@@ -109,6 +111,5 @@ $destructiveAction = false;
             <?php require __DIR__ . '/partials/editor-actions.html.php'; ?>
         </form>
     </dialog>
-    <script src="/js/project-stages.js" defer></script>
+    <script src="<?= $assetUrl('js/project-stages.js') ?>" defer></script>
     <?php require __DIR__ . '/workspace-discard.html.php'; ?>
-</main>

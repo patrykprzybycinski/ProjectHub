@@ -22,6 +22,17 @@ abstract class AppController
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
     }
 
+    protected function redirectWithSuccess(string $url, string $message): void
+    {
+        $this->workspaceNotice($message);
+        header('Location: ' . $url, true, 303);
+    }
+
+    protected function workspaceNotice(string $message): void
+    {
+        $_SESSION['workspace_notice'] = $message;
+    }
+
     protected function render(string $template, array $variables = []): void
     {
         $viewDirectory = dirname(__DIR__, 2) . '/public/views';
@@ -31,6 +42,10 @@ abstract class AppController
             throw new \RuntimeException('View not found: ' . $template);
         }
 
+        $assetUrl = static function (string $file): string {
+            $version = substr(hash_file('sha256', dirname(__DIR__, 2) . '/public/' . $file), 0, 12);
+            return '/' . $file . '?v=' . $version;
+        };
         extract($variables, EXTR_SKIP);
 
         ob_start();

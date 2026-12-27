@@ -1,17 +1,8 @@
 .workspace-picker-trigger {
     display: flex;
-    width: 100%;
-    min-width: 0;
-    min-height: 2.75rem;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.55rem 0.75rem;
-    border: 1px solid var(--color-control-border);
-    border-radius: 0.625rem;
-    background: var(--color-surface);
-    color: var(--color-text);
-    font: inherit;
     text-align: start;
     cursor: pointer;
 }
@@ -181,6 +172,11 @@
     gap: 0.15rem;
     padding-block: 0.25rem 0.55rem;
     text-align: center;
+}
+
+.picker-calendar-grid--months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
 }
 
 .picker-weekday,

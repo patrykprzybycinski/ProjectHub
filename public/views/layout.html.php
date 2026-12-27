@@ -27,12 +27,6 @@
             document.documentElement.dataset.theme = theme;
         })();
     </script>
-    <?php
-    $assetUrl = static function (string $file): string {
-        $version = substr(hash_file('sha256', dirname(__DIR__) . '/' . $file), 0, 12);
-        return '/' . $file . '?v=' . $version;
-    };
-    ?>
     <link rel="stylesheet" href="<?= $assetUrl('css/style.css') ?>">
     <?php if (isset($workspaceSection)): ?>
         <link rel="stylesheet" href="<?= $assetUrl('css/workspace.css') ?>">
@@ -40,6 +34,7 @@
         <script src="<?= $assetUrl('js/workspace-sidebar.js') ?>" defer></script>
         <script src="<?= $assetUrl('js/workspace-account.js') ?>" defer></script>
         <script src="<?= $assetUrl('js/workspace-pickers.js') ?>" defer></script>
+        <script src="<?= $assetUrl('js/workspace-toast.js') ?>" defer></script>
         <?php if ($workspaceSection === '/tasks'): ?>
             <script src="<?= $assetUrl('js/task-filters.js') ?>" defer></script>
         <?php endif; ?>
@@ -106,6 +101,10 @@
         </div>
     <?php else: ?>
         <?= $content ?>
+    <?php endif; ?>
+    <?php if (isset($workspaceSection)): ?>
+        <div class="workspace-toast" role="status" data-workspace-toast><?= htmlspecialchars($_SESSION['workspace_notice'] ?? '', ENT_QUOTES, 'UTF-8') ?></div>
+        <?php unset($_SESSION['workspace_notice']); ?>
     <?php endif; ?>
 </body>
 </html>

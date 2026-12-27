@@ -30,6 +30,8 @@ $routing->post('/forgot-password', AuthController::class, 'sendResetLink', requi
 $routing->get('/reset-password', AuthController::class, 'showResetPassword', requiresLogin: false);
 $routing->post('/reset-password', AuthController::class, 'resetPassword', requiresLogin: false);
 $routing->get('/dashboard', DashboardController::class, 'index');
+$routing->get('/dashboard/my-work', DashboardController::class, 'myWork');
+$routing->get('/dashboard/announcements/new', DashboardController::class, 'newAnnouncement');
 $routing->post('/dashboard/announcements', DashboardController::class, 'publishAnnouncement');
 $routing->get('/tasks', TaskController::class, 'index');
 $routing->get('/tasks/{taskId}', TimeEntryController::class, 'showTask');

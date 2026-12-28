@@ -68,12 +68,16 @@ $destructiveAction = false;
                     <legend>Zespół projektu</legend>
                     <div class="workspace-field">
                         <label for="manager_id">Kierownik projektu</label>
-                        <select id="manager_id" name="manager_id">
-                            <option value="">Bez kierownika</option>
-                            <?php foreach ($users as $id => $name): ?>
-                                <option value="<?= $id ?>"<?= $values['manager_id'] === (string) $id ? ' selected' : '' ?>><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <?php if ($managerLocked): ?>
+                            <input id="manager_id" value="<?= htmlspecialchars($users[(int) $values['manager_id']] ?? '', ENT_QUOTES, 'UTF-8') ?>" readonly>
+                        <?php else: ?>
+                            <select id="manager_id" name="manager_id">
+                                <option value="">Bez kierownika</option>
+                                <?php foreach ($users as $id => $name): ?>
+                                    <option value="<?= $id ?>"<?= $values['manager_id'] === (string) $id ? ' selected' : '' ?>><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
                     </div>
                     <p class="workspace-meta">Wybierz osoby, którym można przypisywać zadania. Kierownik automatycznie należy do zespołu.</p>
                     <div class="workspace-member-options">

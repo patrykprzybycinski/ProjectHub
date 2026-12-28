@@ -93,12 +93,14 @@ $labels = [
                             <?php endif; ?>
                         </div>
                     </div>
+                    <?php if ($access->canManageProject($project->managerId)): ?>
                     <div class="workspace-actions workspace-project-card-actions">
                         <a class="workspace-action" href="<?= $projectUrl ?>/edit?from=list" aria-label="Edytuj projekt <?= $escape($project->getTitle()) ?>">Edytuj</a>
                         <?php if (!$cancelled): ?>
                             <a class="workspace-action workspace-action--danger" href="<?= $projectUrl ?>/cancel" aria-label="Anuluj projekt <?= $escape($project->getTitle()) ?>">Anuluj projekt</a>
                         <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                 </li>
             <?php endforeach; ?>
         </ul>

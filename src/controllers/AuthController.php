@@ -26,9 +26,7 @@ final class AuthController extends AppController
 
     public function login(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->loginForm('Formularz wygasł. Spróbuj ponownie.');
+        if (!$this->requireCsrf($this->loginForm(...))) {
             return;
         }
 
@@ -64,13 +62,22 @@ final class AuthController extends AppController
 
     public function logout(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            header('Content-Type: text/plain; charset=UTF-8');
-            echo 'Formularz wygasł. Odśwież stronę i spróbuj ponownie.';
+        if (!$this->requireCsrf()) {
             return;
         }
-        $this->renewSession();
+        $cookie = session_get_cookie_params();
+        $_SESSION = [];
+        if (!session_destroy()) {
+            throw new RuntimeException('Nie udało się zakończyć sesji.');
+        }
+        setcookie(session_name(), '', [
+            'expires' => time() - 3600,
+            'path' => $cookie['path'],
+            'domain' => $cookie['domain'],
+            'secure' => $cookie['secure'],
+            'httponly' => $cookie['httponly'],
+            'samesite' => $cookie['samesite'],
+        ]);
         header('Location: /login', true, 303);
     }
 
@@ -84,9 +91,7 @@ final class AuthController extends AppController
 
     public function saveProfile(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.', section: 'profile');
+        if (!$this->requireCsrf(fn (string $message) => $this->settingsForm($message, section: 'profile'))) {
             return;
         }
 
@@ -109,9 +114,7 @@ final class AuthController extends AppController
 
     public function saveNotifications(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.', section: 'notifications');
+        if (!$this->requireCsrf(fn (string $message) => $this->settingsForm($message, section: 'notifications'))) {
             return;
         }
 
@@ -135,9 +138,7 @@ final class AuthController extends AppController
 
     public function changePassword(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->settingsForm('Formularz wygasł. Spróbuj ponownie.');
+        if (!$this->requireCsrf($this->settingsForm(...))) {
             return;
         }
 
@@ -222,9 +223,7 @@ final class AuthController extends AppController
 
     public function register(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->registrationForm('Formularz wygasł. Spróbuj ponownie.');
+        if (!$this->requireCsrf($this->registrationForm(...))) {
             return;
         }
 
@@ -267,9 +266,7 @@ final class AuthController extends AppController
 
     public function sendResetLink(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->forgotPasswordForm('Formularz wygasł. Spróbuj ponownie.');
+        if (!$this->requireCsrf($this->forgotPasswordForm(...))) {
             return;
         }
 
@@ -323,9 +320,7 @@ final class AuthController extends AppController
     public function resetPassword(): void
     {
         $this->protectResetPage();
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->resetPasswordForm(null, 'Formularz wygasł. Otwórz ponownie link z wiadomości.');
+        if (!$this->requireCsrf(fn (string $message) => $this->resetPasswordForm(null, $message))) {
             return;
         }
 

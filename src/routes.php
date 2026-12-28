@@ -20,7 +20,7 @@ $routing->get('/login', AuthController::class, 'showLogin', requiresLogin: false
 $routing->post('/login', AuthController::class, 'login', requiresLogin: false);
 $routing->get('/register', AuthController::class, 'showRegister', requiresLogin: false);
 $routing->post('/register', AuthController::class, 'register', requiresLogin: false);
-$routing->post('/logout', AuthController::class, 'logout', requiresLogin: false);
+$routing->post('/logout', AuthController::class, 'logout');
 $routing->get('/settings', AuthController::class, 'showSettings');
 $routing->post('/settings/profile', AuthController::class, 'saveProfile');
 $routing->post('/settings/notifications', AuthController::class, 'saveNotifications');

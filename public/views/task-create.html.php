@@ -26,9 +26,9 @@ $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES
                 <?php if ($board === null): ?>
                     <div class="workspace-form-columns">
                         <div class="workspace-field">
-                            <label for="project_id">Projekt <span>opcjonalnie</span></label>
+                            <label for="project_id">Projekt<?php if ($canDetachTask): ?> <span>opcjonalnie</span><?php endif; ?></label>
                             <select id="project_id" name="project_id">
-                                <option value="">Bez projektu</option>
+                                <?php if ($canDetachTask): ?><option value="">Bez projektu</option><?php endif; ?>
                                 <?php foreach ($projects as $project): ?>
                                     <option value="<?= $project->getId() ?>"<?= $values['project_id'] === (string) $project->getId() ? ' selected' : '' ?>><?= $escape($project->getTitle()) ?></option>
                                 <?php endforeach; ?>

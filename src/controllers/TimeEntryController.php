@@ -54,7 +54,7 @@ final class TimeEntryController extends AppController
 
     public function storeForTask(int $taskId): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf()) {
             return;
         }
         $task = $this->tasks->find($taskId);
@@ -89,7 +89,7 @@ final class TimeEntryController extends AppController
 
     public function update(int $id): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf()) {
             return;
         }
         $userId = $_SESSION['user_id'];
@@ -141,7 +141,7 @@ final class TimeEntryController extends AppController
 
     public function delete(int $id): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf()) {
             return;
         }
         if (!$this->entries->delete($_SESSION['user_id'], $id)) {
@@ -186,23 +186,13 @@ final class TimeEntryController extends AppController
         if ($error !== null) {
             $this->workspaceNotice($error);
         }
-        $this->render('task-details', $this->taskDetails->data($task, $_SESSION['user_id'], $this->today(), $values));
+        $this->render('task-details', $this->taskDetails->data($task, $_SESSION['user_id'], $this->workspaceAccess(), $this->today(), $values));
     }
 
     private function taskNotFound(): void
     {
         http_response_code(404);
         $this->render('not-found', ['pageTitle' => 'Nie znaleziono zadania', 'workspaceSection' => '/tasks']);
-    }
-
-    private function verifyCsrf(): bool
-    {
-        if ($this->validCsrf()) {
-            return true;
-        }
-        http_response_code(403);
-        echo 'Formularz wygasł. Otwórz go ponownie.';
-        return false;
     }
 
     private function notFound(): void

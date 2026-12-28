@@ -5,6 +5,7 @@ $newTaskUrl = $boardUrl . '/tasks/new';
 $taskCount = array_sum(array_map('count', $columns));
 $doneCount = count($columns['done']);
 $stageDueDate = $stages[$stage]['dueDate'];
+$canManageProject = $access->canManageProject($project->managerId);
 ?>
 <main class="workspace-main workspace-kanban">
     <a class="workspace-back" href="<?= $projectUrl ?>">
@@ -21,10 +22,12 @@ $stageDueDate = $stages[$stage]['dueDate'];
                 <?php endif; ?>
             </p>
         </div>
+        <?php if ($canManageProject): ?>
         <a class="workspace-action" href="<?= $newTaskUrl ?>">
             <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg>
             Dodaj zadanie
         </a>
+        <?php endif; ?>
     </header>
     <nav class="workspace-stage-nav" aria-label="Etapy projektu">
         <?php foreach ($stages as $position => ['name' => $name]): ?>
@@ -37,9 +40,11 @@ $stageDueDate = $stages[$stage]['dueDate'];
                 <header class="workspace-board-column-heading">
                     <h2 id="board-<?= $status ?>"><?= $label ?></h2>
                     <span class="workspace-board-count" data-kanban-count><?= count($columns[$status]) ?></span>
+                    <?php if ($canManageProject): ?>
                     <a class="workspace-board-add" href="<?= $newTaskUrl ?>?status=<?= $status ?>" title="Dodaj zadanie do kolumny <?= $label ?>" aria-label="Dodaj zadanie do kolumny <?= $label ?>">
                         <svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#plus"/></svg>
                     </a>
+                    <?php endif; ?>
                 </header>
                 <div class="workspace-board-cards" data-kanban-cards>
                     <?php foreach ($columns[$status] as $task): ?>
@@ -49,10 +54,12 @@ $stageDueDate = $stages[$stage]['dueDate'];
                         if ($task->assignees !== [] && preg_match('/\A./us', $assignee, $character) === 1) {
                             $initial = $character[0];
                         }
+                        $canMoveTask = $access->canMoveTask($project->managerId, $task->assignees);
                         ?>
-                        <article class="workspace-board-task" data-kanban-task>
+                        <article class="workspace-board-task"<?= $canMoveTask ? ' data-kanban-task="' . $task->id . '"' : '' ?>>
                             <header class="workspace-board-card-heading">
                                 <h3><a class="workspace-board-task-link" href="/tasks/<?= $task->id ?>" draggable="false"><?= htmlspecialchars($task->title, ENT_QUOTES, 'UTF-8') ?></a></h3>
+                                <?php if ($canMoveTask): ?>
                                 <details class="workspace-board-menu">
                                     <summary aria-label="Przenieś zadanie" title="Przenieś zadanie">···</summary>
                                     <form method="post" action="<?= $boardUrl ?>/tasks/<?= $task->id ?>/move" data-kanban-move>
@@ -62,6 +69,7 @@ $stageDueDate = $stages[$stage]['dueDate'];
                                         <?php endforeach; ?>
                                     </form>
                                 </details>
+                                <?php endif; ?>
                             </header>
                             <?php if ($task->priority !== 'normal'): ?>
                                 <span class="workspace-badge project-priority" data-priority="<?= $task->priority ?>"><?= Task::PRIORITIES[$task->priority] ?> priorytet</span>

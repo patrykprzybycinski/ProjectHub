@@ -44,6 +44,9 @@ final class TaskController extends AppController
             $this->notFound();
             return;
         }
+        if (!$this->requireProjectManagement($board['project']->managerId)) {
+            return;
+        }
         $status = $_GET['status'] ?? null;
         $this->form([
             'status' => is_string($status) && isset(Task::STATUSES[$status]) ? $status : 'pending',
@@ -55,6 +58,9 @@ final class TaskController extends AppController
         $board = $this->boardContext($id, $stage);
         if ($board === null) {
             $this->notFound();
+            return;
+        }
+        if (!$this->requireProjectManagement($board['project']->managerId)) {
             return;
         }
         $this->save(board: $board);
@@ -88,6 +94,9 @@ final class TaskController extends AppController
             $this->notFound();
             return;
         }
+        if (!$this->requireProjectManagement($this->managerId($task->projectId))) {
+            return;
+        }
 
         $this->form([
             'title' => $task->title,
@@ -110,14 +119,15 @@ final class TaskController extends AppController
             $this->notFound();
             return;
         }
+        if (!$this->requireProjectManagement($this->managerId($task->projectId))) {
+            return;
+        }
         $this->save(task: $task);
     }
 
     private function save(?Task $task = null, ?array $board = null): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->form(error: 'Formularz wygasł. Spróbuj ponownie.', task: $task, board: $board);
+        if (!$this->requireCsrf(fn (string $message) => $this->form(error: $message, task: $task, board: $board))) {
             return;
         }
 
@@ -168,6 +178,17 @@ final class TaskController extends AppController
             http_response_code(422);
             $this->form($values, $error, $task, $board);
             return;
+        }
+        if ($task !== null && $projectId !== $task->projectId) {
+            $destination = $projectId === null ? null : $this->projects->find($projectId);
+            if ($projectId !== null && $destination === null) {
+                http_response_code(422);
+                $this->form($values, 'Wybierz istniejący projekt.', $task);
+                return;
+            }
+            if (!$this->requireProjectManagement($destination?->managerId)) {
+                return;
+            }
         }
 
         $fields = [
@@ -225,11 +246,18 @@ final class TaskController extends AppController
     {
         $returnUrl = $board['url'] ?? '/tasks/' . $task->id;
         $action = $board !== null ? $board['url'] . '/tasks' : $returnUrl . '/update';
+        $access = $this->workspaceAccess();
+        $projects = $board === null ? array_filter(
+            $this->projects->findAll(),
+            static fn (Project $project): bool => $access->canManageProject($project->managerId),
+        ) : [];
+        $projectIds = array_map(static fn (Project $project): int => $project->getId(), $projects);
         $editor = [
+            'canDetachTask' => $access->canManageProject(null),
             'editorTitle' => $task === null ? 'Nowe zadanie' : 'Edycja zadania',
             'taskId' => $task?->id,
-            'projects' => $board === null ? $this->projects->findAll() : [],
-            'taskOptions' => $board === null ? $this->projects->taskOptions() : [],
+            'projects' => $projects,
+            'taskOptions' => $projectIds === [] ? [] : array_intersect_key($this->projects->taskOptions(), array_flip($projectIds)),
             'boardMembers' => $board === null ? [] : $this->projects->members($board['projectId']),
             'board' => $board,
             'returnUrl' => $returnUrl,
@@ -239,7 +267,7 @@ final class TaskController extends AppController
             'error' => $error,
         ];
         if ($task !== null) {
-            $details = $this->taskDetails->data($task, $_SESSION['user_id'], $this->today());
+            $details = $this->taskDetails->data($task, $_SESSION['user_id'], $access, $this->today());
             $this->render('task-details', $details + ['taskEditor' => $editor]);
             return;
         }
@@ -251,8 +279,23 @@ final class TaskController extends AppController
             'stages' => $board['stages'],
             'today' => $this->today()->format('Y-m-d'),
             'columns' => $this->tasks->boardColumns($board['projectId'], $board['stage']),
+            'access' => $access,
             'taskEditor' => $editor,
         ]);
+    }
+
+    private function managerId(?int $projectId): ?int
+    {
+        return $projectId === null ? null : $this->projects->find($projectId)?->managerId;
+    }
+
+    private function requireProjectManagement(?int $managerId): bool
+    {
+        if ($this->workspaceAccess()->canManageProject($managerId)) {
+            return true;
+        }
+        $this->respondError('Tylko kierownik projektu lub administrator może edytować zadanie.', 403);
+        return false;
     }
 
     private function notFound(): void

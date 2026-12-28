@@ -53,6 +53,7 @@ final class ProjectController extends AppController
             'today' => $today->format('Y-m-d'),
             'projectEditor' => $projectEditor,
             'cancelProject' => $cancelProject,
+            'access' => $this->workspaceAccess(),
         ]);
     }
 
@@ -78,6 +79,7 @@ final class ProjectController extends AppController
             'today' => $this->today()->format('Y-m-d'),
             'members' => $this->projects->members($id),
             'projectEditor' => $projectEditor,
+            'canManageProject' => $this->workspaceAccess()->canManageProject($project->managerId),
         ]);
     }
 
@@ -98,18 +100,28 @@ final class ProjectController extends AppController
             'stages' => $stages,
             'today' => $this->today()->format('Y-m-d'),
             'columns' => $this->tasks->boardColumns($id, $stage),
+            'access' => $this->workspaceAccess(),
         ]);
     }
 
     public function moveTask(int $id, int $stage, int $taskId): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf()) {
             return;
         }
         $status = $_POST['status'] ?? null;
         if (!is_string($status) || !isset(Task::STATUSES[$status])) {
-            http_response_code(422);
-            echo 'Wybierz prawidłowy status zadania.';
+            $this->respondError('Wybierz prawidłowy status zadania.', 422);
+            return;
+        }
+        $project = $this->projects->find($id);
+        $task = $this->tasks->find($taskId);
+        if ($project === null || $task === null || $task->projectId !== $id || $task->stage !== $stage) {
+            $this->notFound();
+            return;
+        }
+        if (!$this->workspaceAccess()->canMoveTask($project->managerId, $task->assignees)) {
+            $this->respondError('Nie masz uprawnień do przeniesienia tego zadania.', 403);
             return;
         }
         $title = $this->tasks->moveOnBoard($id, $stage, $taskId, $status);
@@ -117,11 +129,12 @@ final class ProjectController extends AppController
             $this->notFound();
             return;
         }
-        if (($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json') {
-            http_response_code(204);
+        $message = 'Przeniesiono zadanie „' . $title . '” do kolumny „' . Task::STATUSES[$status] . '”.';
+        if ($this->wantsJson()) {
+            $this->respondJson(['taskId' => $taskId, 'status' => $status, 'message' => $message]);
             return;
         }
-        $this->redirectWithSuccess('/projects/' . $id . '/stages/' . $stage, 'Przeniesiono zadanie „' . $title . '” do kolumny „' . Task::STATUSES[$status] . '”.');
+        $this->redirectWithSuccess('/projects/' . $id . '/stages/' . $stage, $message);
     }
 
     public function create(): void
@@ -131,9 +144,8 @@ final class ProjectController extends AppController
 
     public function edit(int $id): void
     {
-        $project = $this->projects->find($id);
+        $project = $this->manageableProject($id);
         if ($project === null) {
-            $this->notFound();
             return;
         }
         $this->form($project);
@@ -151,18 +163,17 @@ final class ProjectController extends AppController
 
     private function persist(?int $id = null): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf()) {
             return;
         }
-        $existing = $id === null ? null : $this->projects->find($id);
+        $existing = $id === null ? null : $this->manageableProject($id);
         if ($id !== null && $existing === null) {
-            $this->notFound();
             return;
         }
         $defaults = $this->projectDefaults($existing);
         $values = [];
         try {
-            $values = $this->projectValues($defaults);
+            $values = $this->projectValues($defaults, $id === null && $defaults['manager_id'] !== '');
             $this->validateWorkflow($values);
             $managerId = $values['manager_id'] === '' ? null : (int) $values['manager_id'];
             $project = new Project(
@@ -205,7 +216,7 @@ final class ProjectController extends AppController
 
     public function delete(int $id): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf() || $this->manageableProject($id) === null) {
             return;
         }
         if (!$this->projects->delete($id)) {
@@ -217,9 +228,8 @@ final class ProjectController extends AppController
 
     public function confirmCancel(int $id): void
     {
-        $project = $this->projects->find($id);
+        $project = $this->manageableProject($id);
         if ($project === null) {
-            $this->notFound();
             return;
         }
         if ($project->getStatus() === 'cancelled') {
@@ -231,7 +241,7 @@ final class ProjectController extends AppController
 
     public function cancel(int $id): void
     {
-        if (!$this->verifyCsrf()) {
+        if (!$this->requireCsrf() || $this->manageableProject($id) === null) {
             return;
         }
         if (!$this->projects->cancel($id)) {
@@ -254,7 +264,9 @@ final class ProjectController extends AppController
             'status' => $project?->getStatus() ?? 'planned',
             'start_date' => $project?->startDate ?? '',
             'due_date' => $project?->dueDate ?? '',
-            'manager_id' => (string) $project?->managerId,
+            'manager_id' => (string) ($project === null
+                ? $this->workspaceAccess()->managerForNewProject(null)
+                : $project->managerId),
             'client' => $project?->client ?? '',
             'priority' => $project?->priority ?? 'normal',
             'code' => $project?->code === null ? '' : Project::formatCode($project->code),
@@ -263,13 +275,13 @@ final class ProjectController extends AppController
         ];
     }
 
-    private function projectValues(array $defaults): array
+    private function projectValues(array $defaults, bool $managerLocked): array
     {
         $values = [];
         $fieldDefaults = array_diff_key($defaults, ['stages' => true, 'members' => true]);
         $fieldDefaults['title'] = $_POST['name'] ?? $fieldDefaults['title'];
         foreach ($fieldDefaults as $field => $default) {
-            $value = $_POST[$field] ?? $default;
+            $value = $field === 'manager_id' && $managerLocked ? $default : ($_POST[$field] ?? $default);
             if (!is_string($value)) {
                 throw new InvalidArgumentException('Nieprawidłowy format danych formularza.');
             }
@@ -364,6 +376,7 @@ final class ProjectController extends AppController
             'returnUrl' => $fromList ? '/projects' : '/projects/' . $projectId,
             'action' => $projectId === null ? '/projects' : '/projects/' . $projectId . '/update' . ($fromList ? '?from=list' : ''),
             'users' => $this->projects->availableUsers(),
+            'managerLocked' => $project === null && $this->workspaceAccess()->managerForNewProject(null) !== null,
             'values' => $values,
             'error' => $error,
         ];
@@ -374,19 +387,26 @@ final class ProjectController extends AppController
         }
     }
 
-    private function verifyCsrf(): bool
+    private function manageableProject(int $id): ?Project
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            header('Content-Type: text/plain; charset=UTF-8');
-            echo 'Formularz wygasł. Otwórz go ponownie i spróbuj jeszcze raz.';
-            return false;
+        $project = $this->projects->find($id);
+        if ($project === null) {
+            $this->notFound();
+            return null;
         }
-        return true;
+        if (!$this->workspaceAccess()->canManageProject($project->managerId)) {
+            $this->respondError('Tylko kierownik tego projektu lub administrator może nim zarządzać.', 403);
+            return null;
+        }
+        return $project;
     }
 
     private function notFound(): void
     {
+        if ($this->wantsJson()) {
+            $this->respondError('Nie znaleziono projektu, etapu lub zadania.', 404);
+            return;
+        }
         http_response_code(404);
         $this->render('not-found', ['pageTitle' => 'Nie znaleziono projektu', 'workspaceSection' => '/projects']);
     }

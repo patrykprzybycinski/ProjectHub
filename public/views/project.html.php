@@ -19,7 +19,9 @@ foreach ($tasks as $task) {
             <span class="workspace-icon"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#back"/></svg></span>
             Wróć do projektów
         </a>
-        <a class="workspace-action" href="/projects/<?= $project->getId() ?>/edit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#edit"/></svg> Edytuj projekt</a>
+        <?php if ($canManageProject): ?>
+            <a class="workspace-action" href="/projects/<?= $project->getId() ?>/edit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#edit"/></svg> Edytuj projekt</a>
+        <?php endif; ?>
     </div>
 
     <header class="workspace-heading">
@@ -110,10 +112,12 @@ foreach ($tasks as $task) {
                     <dd><time datetime="<?= $project->getUpdatedAt()->format(DATE_ATOM) ?>"><?= $project->getUpdatedAt()->format('d.m.Y H:i') ?></time></dd>
                 </div>
             </dl>
+            <?php if ($canManageProject): ?>
             <form method="post" action="/projects/<?= $project->getId() ?>/delete">
                 <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <button class="workspace-action workspace-action--danger" type="submit"><svg class="workspace-glyph" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="/icons/workspace.svg#trash"/></svg> Usuń projekt</button>
             </form>
+            <?php endif; ?>
         </div>
     </section>
 </main>

@@ -14,7 +14,9 @@ $scrollHistory = count($history) > 2;
                 <p class="workspace-meta"><a href="/projects/<?= $task->projectId ?>"><?= $escape($task->projectTitle) ?></a><?= $stageName === null ? '' : ' · ' . $escape($stageName) ?></p>
             <?php endif; ?>
         </div>
-        <a class="workspace-action" href="/tasks/<?= $task->id ?>/edit">Edytuj zadanie</a>
+        <?php if ($canEditTask): ?>
+            <a class="workspace-action" href="/tasks/<?= $task->id ?>/edit">Edytuj zadanie</a>
+        <?php endif; ?>
     </header>
 
     <div class="workspace-task-details">

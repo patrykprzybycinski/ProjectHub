@@ -29,10 +29,9 @@
         const body = new FormData(form);
         body.set('status', targetStatus);
         const menu = task.querySelector('details');
-        const title = task.querySelector('h3').textContent.trim();
-        const columnName = column.querySelector('h2').textContent.trim();
         task.setAttribute('aria-busy', 'true');
         menu.open = false;
+        let errorMessage = 'Nie udało się przenieść zadania. Odśwież tablicę i spróbuj ponownie.';
 
         try {
             const response = await fetch(form.action, {
@@ -41,17 +40,23 @@
                 body,
                 redirect: 'error',
             });
-            if (response.status !== 204) {
-                throw new Error('Kanban move was not saved');
+            const result = await response.json();
+            if (!response.ok) {
+                if (typeof result.error === 'string') errorMessage = result.error;
+                throw new Error();
             }
-            column.querySelector('[data-kanban-cards]').prepend(task);
+            const destination = columns.find(item => item.dataset.kanbanStatus === result.status);
+            if (result.taskId !== Number(task.dataset.kanbanTask) || !destination || typeof result.message !== 'string') {
+                throw new Error();
+            }
+            destination.querySelector('[data-kanban-cards]').prepend(task);
             for (const button of form.querySelectorAll('button[name="status"]')) {
-                button.hidden = button.value === targetStatus;
+                button.hidden = button.value === result.status;
             }
             updateCounts();
-            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: `Przeniesiono zadanie „${title}” do kolumny „${columnName}”.`}));
+            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: result.message}));
         } catch {
-            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: `Nie udało się przenieść zadania „${title}”. Spróbuj ponownie.`}));
+            document.dispatchEvent(new CustomEvent('workspace:notice', {detail: errorMessage}));
         } finally {
             task.removeAttribute('aria-busy');
             if (restoreFocus) {

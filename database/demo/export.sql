@@ -192,3 +192,139 @@ CREATE TABLE announcements (
 );
 INSERT INTO schema_migrations (version, checksum) VALUES ('09-create-announcements.sql', 'b936f40b5f13651295786e5ba3ff799f306240addc831ba2522050465ddfb732');
 COMMIT;
+
+BEGIN;
+CREATE SEQUENCE project_code_seq AS integer MINVALUE 100000 MAXVALUE 999999;
+
+ALTER TABLE projects
+    ADD COLUMN code INTEGER NOT NULL DEFAULT nextval('project_code_seq'),
+    ADD COLUMN client VARCHAR(150),
+    ADD COLUMN priority VARCHAR(12) NOT NULL DEFAULT 'normal',
+    ADD CONSTRAINT projects_code_unique UNIQUE (code),
+    ADD CONSTRAINT projects_code_range CHECK (code BETWEEN 100000 AND 999999),
+    ADD CONSTRAINT projects_priority_check CHECK (priority IN ('low', 'normal', 'high'));
+
+ALTER SEQUENCE project_code_seq OWNED BY projects.code;
+
+ALTER TABLE project_stages
+    DROP CONSTRAINT project_stages_position_check,
+    ADD CONSTRAINT project_stages_position_check CHECK (position BETWEEN 1 AND 10),
+    ADD COLUMN due_date DATE;
+
+INSERT INTO project_stages (project_id, position, name)
+SELECT id, 5, 'Odbiór' FROM projects;
+
+ALTER TABLE tasks
+    DROP CONSTRAINT tasks_status_check,
+    ADD CONSTRAINT tasks_status_check CHECK (status IN ('pending', 'active', 'review', 'blocked', 'done'));
+INSERT INTO schema_migrations (version, checksum) VALUES ('10-expand-project-planning.sql', '0c312717c9e659779cbdc413a0877357b47d9aa7265467199bd0bad32d5c1721');
+COMMIT;
+
+BEGIN;
+DELETE FROM tasks
+WHERE created_at IN (
+    SELECT executed_at
+    FROM schema_migrations
+    WHERE version IN ('04-seed-example-projects-and-tasks.sql', '07-seed-kanban-tasks.sql')
+);
+
+DELETE FROM projects
+WHERE created_at = (
+    SELECT executed_at
+    FROM schema_migrations
+    WHERE version = '04-seed-example-projects-and-tasks.sql'
+)
+  AND updated_at = created_at
+  AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.project_id = projects.id)
+  AND NOT EXISTS (SELECT 1 FROM project_members WHERE project_members.project_id = projects.id);
+INSERT INTO schema_migrations (version, checksum) VALUES ('11-remove-demo-data.sql', '25fc75373d4183457b59b2314740bae8bea9138a0679d136ad458842128d984d');
+COMMIT;
+
+BEGIN;
+ALTER TABLE users
+    ADD COLUMN display_name VARCHAR(80),
+    ADD COLUMN notify_tasks BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN notify_deadlines BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN notify_announcements BOOLEAN NOT NULL DEFAULT TRUE;
+INSERT INTO schema_migrations (version, checksum) VALUES ('12-add-account-settings.sql', '1cab8cf054589da3dbde9a7fa3c98b8d47ae279a39e129922593cad5dc64db0e');
+COMMIT;
+
+BEGIN;
+ALTER TABLE projects
+    ALTER COLUMN code DROP DEFAULT,
+    DROP CONSTRAINT projects_code_range,
+    ADD CONSTRAINT projects_code_range CHECK (code BETWEEN 1 AND 999999);
+
+DROP SEQUENCE project_code_seq;
+INSERT INTO schema_migrations (version, checksum) VALUES ('13-allow-editable-project-codes.sql', 'cad5361dae15d8b11099666013605106e1787eb7bf5783cdf664c1bae63348a4');
+COMMIT;
+
+BEGIN;
+ALTER TABLE projects
+    DROP CONSTRAINT projects_status_check,
+    ADD CONSTRAINT projects_status_check CHECK (status IN ('planned', 'active', 'completed', 'cancelled'));
+INSERT INTO schema_migrations (version, checksum) VALUES ('14-add-cancelled-project-status.sql', 'f461168a9ee58ef450d037059ce5b8465e4ad3a6cc0e07e521cd8f77feff65be');
+COMMIT;
+
+BEGIN;
+ALTER TABLE time_entries ADD COLUMN task_id BIGINT REFERENCES tasks (id) ON DELETE SET NULL;
+
+CREATE INDEX time_entries_task_idx ON time_entries (task_id) WHERE task_id IS NOT NULL;
+INSERT INTO schema_migrations (version, checksum) VALUES ('15-link-time-entries-to-tasks.sql', '093c89014815ff8ef1826098dc1afe9997862dc81a2f252b293c216f9f180b76');
+COMMIT;
+
+BEGIN;
+ALTER TABLE tasks
+    ADD COLUMN description VARCHAR(4000),
+    ADD COLUMN start_date DATE,
+    ADD COLUMN estimate_hours NUMERIC(6, 2),
+    ADD COLUMN priority VARCHAR(12) NOT NULL DEFAULT 'normal',
+    ADD CONSTRAINT tasks_dates_in_order CHECK (start_date <= due_date),
+    ADD CONSTRAINT tasks_estimate_positive CHECK (estimate_hours > 0 AND estimate_hours <= 9999.99),
+    ADD CONSTRAINT tasks_priority_check CHECK (priority IN ('low', 'normal', 'high')),
+    ADD CONSTRAINT tasks_id_project_unique UNIQUE (id, project_id);
+
+CREATE TABLE task_assignees (
+    task_id BIGINT NOT NULL,
+    project_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    PRIMARY KEY (task_id, user_id),
+    FOREIGN KEY (task_id, project_id) REFERENCES tasks (id, project_id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id, user_id) REFERENCES project_members (project_id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX task_assignees_user_task_idx ON task_assignees (user_id, task_id);
+CREATE INDEX task_assignees_project_user_idx ON task_assignees (project_id, user_id);
+
+INSERT INTO task_assignees (task_id, project_id, user_id)
+SELECT id, project_id, assignee_id FROM tasks WHERE assignee_id IS NOT NULL AND project_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION clear_detached_task_details() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.project_id IS DISTINCT FROM OLD.project_id THEN
+        DELETE FROM task_assignees WHERE task_id = OLD.id;
+    END IF;
+    IF NEW.project_id IS NULL THEN
+        NEW.stage := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+ALTER TABLE tasks DROP COLUMN assignee_id;
+INSERT INTO schema_migrations (version, checksum) VALUES ('16-expand-task-planning.sql', '2ccb5d6341a7a122dacf1ca87f8273bf809a86e4ed2343b08a2acffd7081a482');
+COMMIT;
+
+BEGIN;
+ALTER TABLE announcements
+    ADD COLUMN font VARCHAR(12) NOT NULL DEFAULT 'system' CHECK (font IN ('system', 'serif', 'mono')),
+    ADD COLUMN formatting JSONB CHECK (jsonb_typeof(formatting) = 'array');
+INSERT INTO schema_migrations (version, checksum) VALUES ('17-format-announcements.sql', '0e748ef5cc910bbd6124bc421c3394605e0a064b0569d5567ff639d2e447f755');
+COMMIT;
+
+BEGIN;
+ALTER TABLE users
+    ADD COLUMN role VARCHAR(12) NOT NULL DEFAULT 'USER',
+    ADD CONSTRAINT users_role_check CHECK (role IN ('USER', 'ADMIN'));
+INSERT INTO schema_migrations (version, checksum) VALUES ('18-add-user-roles.sql', '2cac960a57d911fbbb9b0f88741f32ae6fad58887183403b8d99697b59298566');
+COMMIT;

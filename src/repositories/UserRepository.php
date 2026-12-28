@@ -52,17 +52,17 @@ final class UserRepository
         return true;
     }
 
-    public function sessionDisplayLabel(int $id, string $stamp): ?string
+    public function sessionAccount(int $id, string $stamp): ?array
     {
         $statement = $this->database->prepare(
-            'SELECT password_hash, ' . self::DISPLAY_LABEL_SQL . ' AS display_label FROM users WHERE id = :id',
+            'SELECT password_hash, role, ' . self::DISPLAY_LABEL_SQL . ' AS display_label FROM users WHERE id = :id',
         );
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
         if ($row === false || !hash_equals(hash('sha256', $row['password_hash']), $stamp)) {
             return null;
         }
-        return $row['display_label'];
+        return ['displayLabel' => $row['display_label'], 'role' => $row['role']];
     }
 
     public function settings(int $id): ?array

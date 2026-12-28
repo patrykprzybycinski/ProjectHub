@@ -61,20 +61,25 @@ $controllerFactory = static function (string $class) use ($getDatabase, $getProj
 $authorize = static function (string $class) use ($getUserRepository): bool {
     $userId = $_SESSION['user_id'] ?? null;
     $stamp = $_SESSION['auth_stamp'] ?? null;
-    $accountLabel = is_int($userId) && is_string($stamp)
-        ? $getUserRepository()->sessionDisplayLabel($userId, $stamp)
+    $account = is_int($userId) && is_string($stamp)
+        ? $getUserRepository()->sessionAccount($userId, $stamp)
         : null;
     unset($_SESSION['user_email'], $_SESSION['display_name']);
-    if ($accountLabel !== null) {
-        $_SESSION['user_display_label'] = $accountLabel;
+    if ($account !== null) {
+        $_SESSION['user_display_label'] = $account['displayLabel'];
+        $_SESSION['user_role'] = $account['role'];
         return true;
     }
 
-    unset($_SESSION['user_id'], $_SESSION['auth_stamp'], $_SESSION['user_display_label']);
-    if ($class === WorkspaceApiController::class) {
+    unset($_SESSION['user_id'], $_SESSION['auth_stamp'], $_SESSION['user_display_label'], $_SESSION['user_role']);
+    if ($class === WorkspaceApiController::class || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
         http_response_code(401);
         header('Content-Type: application/json; charset=UTF-8');
         echo json_encode(['error' => 'Zaloguj się, aby skorzystać z API.'], JSON_UNESCAPED_UNICODE);
+    } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+        http_response_code(401);
+        header('Content-Type: text/plain; charset=UTF-8');
+        echo 'Zaloguj się, aby wykonać tę operację.';
     } else {
         header('Location: /login', true, 303);
     }
@@ -99,7 +104,7 @@ try {
 } catch (Throwable $exception) {
     error_log((string) $exception);
     http_response_code(500);
-    if (str_starts_with($_SERVER['REQUEST_URI'], '/api/')) {
+    if (str_starts_with($_SERVER['REQUEST_URI'], '/api/') || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
         header('Content-Type: application/json; charset=UTF-8');
         echo json_encode(['error' => 'Nie udało się obsłużyć żądania. Spróbuj ponownie później.']);
     } else {

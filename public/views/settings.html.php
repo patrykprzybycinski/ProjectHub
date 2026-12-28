@@ -36,6 +36,7 @@ $settingsLinks = [
                         <div>
                             <strong><?= htmlspecialchars($profileLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
                             <span class="workspace-meta"><?= htmlspecialchars($settings['email'], ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="workspace-meta"><?= $_SESSION['user_role'] === WorkspaceAccess::ADMIN ? 'Administrator' : 'Użytkownik' ?></span>
                         </div>
                     </div>
                     <?php if ($error !== null): ?>

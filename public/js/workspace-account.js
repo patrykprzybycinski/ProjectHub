@@ -4,6 +4,10 @@
         return;
     }
 
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+    });
+
     document.addEventListener('click', (event) => {
         if (menu.open && !menu.contains(event.target)) {
             menu.open = false;

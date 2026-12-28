@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: docker/nginx/Dockerfile
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_HOST:-127.0.0.1}:${APP_PORT:-8080}:80"
     volumes:
       - .:/app/
     depends_on:
@@ -17,7 +17,7 @@ services:
       context: .
       dockerfile: docker/db/Dockerfile
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -80,7 +80,7 @@ services:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
     ports:
-      - "${PGADMIN_PORT:-5050}:80"
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
     depends_on:
       - db
     networks:

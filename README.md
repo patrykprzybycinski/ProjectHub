@@ -15,9 +15,6 @@ Docker Compose.
 
 ## Funkcje
 
-Obecny etap projektu obejmuje działającą obsługę projektów oraz interfejsy
-kolejnych modułów.
-
 | Obszar | Co robi |
 |---|---|
 | Panel główny | Powitanie z liczbą otwartych zadań użytkownika, liczbą terminów na dziś i skrótami do zadań. Terminy zespołu, aktywne projekty i ogłoszenia z formatowaniem tekstu. |
@@ -32,24 +29,85 @@ kolejnych modułów.
 | Warstwa | Technologie |
 |---|---|
 | Backend | PHP 8.3, architektura MVC |
-| Widoki | HTML, szablony PHP |
+| Frontend | HTML, CSS, JavaScript i szablony PHP renderowane na serwerze |
 | Baza danych | PostgreSQL 17 |
 | Serwer HTTP | Nginx |
 | Konteneryzacja | Docker Compose |
 
 ## Szybki start
 
-Wymagany jest Git, Docker z Docker Compose oraz lokalny plik `.env` z konfiguracją usług.
+Wymagany jest Git oraz Docker z wtyczką Docker Compose. Dla nowej instalacji
+skopiuj `.env.example` do `.env`. Wartości w przykładzie są przeznaczone do
+lokalnego uruchomienia. Ustaw własne hasła przed użyciem poza komputerem.
 
 ```bash
 git clone https://github.com/patrykprzybycinski/ProjectHub.git
 cd ProjectHub
+cp .env.example .env
 docker compose up --build -d
 ```
 
-Przed uruchomieniem kontenerów przygotuj lokalny plik `.env` zgodnie ze zmiennymi używanymi w `docker-compose.yaml`.
+| Usługa | Adres lub port domyślny | Konfiguracja |
+|---|---|---|
+| ProjectHub | http://localhost:8080 | `APP_HOST`, `APP_PORT` i `APP_URL` używany w linkach resetu hasła |
+| PostgreSQL | `localhost:5433` na hoście oraz `db:5432` w Compose | `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
+| Mailpit | http://localhost:8025 | `MAILPIT_PORT` |
+| pgAdmin | http://localhost:5050 | `PGADMIN_PORT`, `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD` |
 
-Aplikacja: [http://localhost:8080](http://localhost:8080)
+Compose zapisuje dane PostgreSQL w wolumenie `pg-data`. Przy ponownym
+uruchomieniu istniejącego środowiska zachowaj dotychczasowe dane połączenia. Plik
+`.env` jest pomijany przez Git i wykluczony z kontekstu budowy obrazu.
+
+## Architektura
+
+Nginx przekazuje żądania PHP do `public/index.php`. Punkt wejścia inicjalizuje
+sesję i PDO, składa zależności kontrolerów i uruchamia `Routing.php` z trasami
+z `src/routes.php`. Kontrolery sprawdzają uprawnienia i walidują dane, a
+modele opisują reguły danych. Repozytoria wykonują SQL i mapują rekordy
+PostgreSQL. Odpowiedź wraca jako strona z `public/views/`, JSON lub
+przekierowanie. Arkusze CSS oraz skrypty JS odpowiadają za interfejs.
+
+### Przepływ dodawania projektu
+
+1. Formularz z `public/views/project-create.html.php` wysyła `POST /projects` z tokenem CSRF.
+2. Router przekazuje żądanie zalogowanej osoby do `ProjectController::store()`. Kontroler sprawdza token, harmonogram, unikalność kodu przy zapisie i tworzy model `Project`.
+3. `ProjectRepository::save()` zapisuje projekt oraz powiązane etapy i członków w jednej transakcji.
+4. Po zapisie odpowiedź `303` kieruje do `GET /projects/{id}`. Kontroler pobiera zapisany projekt i renderuje szczegóły. Błąd formularza zwraca `422` z komunikatem przy formularzu.
+
+### Wybrane trasy
+
+| Metoda i ścieżka | Zastosowanie |
+|---|---|
+| `GET /projects?q=biblioteka&status=active` | Lista z filtrem i wyszukiwaniem |
+| `GET /projects/{id}/stages/{stage}` | Kanban wybranego etapu |
+| `POST /projects/{id}/stages/{stage}/tasks/{taskId}/move` | Zmiana kolumny. Przy `Accept: application/json` zwraca identyfikator zadania, zapisany status i komunikat |
+| `GET /dashboard/my-work` | JSON z liczbą zadań, terminami na dziś i fragmentem HTML odświeżanym na panelu |
+| `POST /tasks/{taskId}/time` | Zapis własnego czasu przez osobę przypisaną do zadania |
+| `GET /api/projects`, `POST /api/projects/search` | Lista i wyszukiwanie projektów w JSON |
+| `POST /logout` | Usunięcie sesji po sprawdzeniu CSRF i wygaśnięcie cookie |
+
+### Role i uprawnienia
+
+| Operacja | Użytkownik `USER` | Administrator `ADMIN` |
+|---|---|---|
+| Przeglądanie wspólnych projektów i zadań, dodawanie ogłoszeń | Tak | Tak |
+| Utworzenie projektu | Zostaje jego kierownikiem | Może wskazać kierownika lub zostawić puste pole |
+| Edycja, anulowanie, usunięcie projektu oraz dodawanie i edycja zadań | Kierownik projektu | Tak |
+| Zmiana kolumny Kanbana | Kierownik projektu lub osoba przypisana do zadania | Tak |
+| Logowanie czasu | Osoba przypisana do zadania | Osoba przypisana do zadania |
+| Edycja i usuwanie wpisów czasu | Własne wpisy | Własne wpisy |
+
+Po migracji istniejące i nowo zarejestrowane konta mają rolę `USER`.
+Istniejącym projektem bez kierownika zarządza administrator i może przypisać
+kierownika. Rolę administratora dla własnego środowiska może nadać operator
+bazy aktualizacją `users.role` dla zweryfikowanego konta. Aplikacja odczytuje
+rolę z bazy przy chronionym żądaniu. Niedozwolona operacja zwraca `403`.
+Żądania JSON i operacje zapisu bez ważnej sesji zwracają `401`, a wejście na
+chronioną stronę bez sesji kieruje do logowania.
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE email = 'adres-zarejestrowanego-konta@example.com';
+```
 
 ## Projekty w PostgreSQL
 
@@ -92,29 +150,106 @@ docker compose logs migrate
 docker compose run --rm migrate
 ```
 
-Zachowaj aktualne dane logowania istniejącego wolumenu w `.env`.
+### Diagram ERD
+
+Klucze złożone oznaczono na poszczególnych kolumnach. Zadanie może być
+odpięte od projektu i etapu. Wpis czasu zachowuje się po usunięciu zadania.
+Tabela `schema_migrations` przechowuje historię zmian schematu.
 
 ```mermaid
 erDiagram
+    USERS |o..o{ PROJECTS : "kieruje"
+    USERS ||--o{ PROJECT_MEMBERS : "należy"
+    PROJECTS ||--o{ PROJECT_MEMBERS : "ma członków"
+    PROJECTS ||--o{ PROJECT_STAGES : "ma etapy"
     PROJECTS |o..o{ TASKS : zawiera
+    PROJECT_STAGES |o..o{ TASKS : grupuje
+    TASKS ||--o{ TASK_ASSIGNEES : "ma przypisania"
+    PROJECT_MEMBERS ||--o{ TASK_ASSIGNEES : "otrzymuje zadania"
+    USERS ||--o{ TIME_ENTRIES : "zapisuje"
+    TASKS |o..o{ TIME_ENTRIES : "zbiera czas"
+    USERS |o..o{ ANNOUNCEMENTS : "publikuje"
+    USERS ||--o| PASSWORD_RESET_TOKENS : "ma token"
+    USERS {
+        bigint id PK
+        varchar email UK
+        varchar password_hash
+        timestamptz created_at
+        varchar display_name
+        boolean notify_tasks
+        boolean notify_deadlines
+        boolean notify_announcements
+        varchar role
+    }
     PROJECTS {
         bigint id PK
-        varchar_150 title "NOT NULL"
-        text description "NULL"
-        varchar_20 status "planned, active, completed, cancelled"
-        timestamptz created_at "NOT NULL"
-        timestamptz updated_at "NOT NULL"
+        integer code UK
+        varchar title
+        text description
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        date start_date
+        date due_date
+        bigint manager_id FK
+        varchar client
+        varchar priority
+    }
+    PROJECT_STAGES {
+        bigint project_id PK, FK
+        smallint position PK
+        varchar name
+        date due_date
+    }
+    PROJECT_MEMBERS {
+        bigint project_id PK, FK
+        bigint user_id PK, FK
     }
     TASKS {
         bigint id PK
-        bigint project_id FK "NULL, ON DELETE SET NULL"
-        varchar_150 title "NOT NULL"
-        varchar_20 status "pending, active, review, blocked, done"
-        date start_date "NULL"
-        date due_date "NULL"
-        numeric estimate_hours "NULL"
-        varchar_12 priority "low, normal, high"
-        timestamptz created_at "NOT NULL"
+        bigint project_id FK "również część FK do etapu"
+        smallint stage FK "z project_id"
+        varchar title
+        varchar status
+        date due_date
+        timestamptz created_at
+        varchar description
+        date start_date
+        numeric estimate_hours
+        varchar priority
+    }
+    TASK_ASSIGNEES {
+        bigint task_id PK, FK
+        bigint user_id PK, FK
+        bigint project_id FK "w obu kluczach obcych"
+    }
+    TIME_ENTRIES {
+        bigint id PK
+        bigint user_id FK
+        date worked_on
+        smallint minutes
+        varchar description
+        bigint task_id FK
+    }
+    ANNOUNCEMENTS {
+        bigint id PK
+        bigint author_id FK
+        varchar title
+        varchar message
+        timestamptz created_at
+        varchar font
+        jsonb formatting
+    }
+    PASSWORD_RESET_TOKENS {
+        bigint user_id PK, FK
+        varchar token_hash UK
+        timestamptz requested_at
+        timestamptz expires_at
+    }
+    SCHEMA_MIGRATIONS {
+        varchar version PK
+        char checksum
+        timestamptz executed_at
     }
 ```
 
@@ -170,30 +305,64 @@ użytkownika, terminów w ciągu siedmiu dni oraz ogłoszeń. Wybrane informacje
 są pokazywane w aplikacji na stronie ustawień. Wysyłka powiadomień e-mail
 nie jest jeszcze dostępna.
 
-### Sprawdzenie laboratorium
+## Dane demonstracyjne
 
-1. Uruchom `docker compose up -d --build`.
-2. Sprawdź sterownik przez `docker compose exec php php --ri pdo_pgsql`.
-3. Sprawdź tabelę poleceniem poniżej.
+Dane zawierają fikcyjne konta, jeden projekt, pięć etapów, sześć zadań, trzy
+wpisy czasu i ogłoszenia. Daty zadań liczone są od dnia importu. Te konta są
+przeznaczone wyłącznie do odizolowanego demo.
 
-   ```bash
-   docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\d projects"'
-   ```
+| Konto | Hasło demonstracyjne | Dostęp w projekcie |
+|---|---|---|
+| `admin@projecthub.example` | `ProjectHubDemo-Admin!` | Administrator |
+| `kierownik@projecthub.example` | `ProjectHubDemo-User!` | Kierownik projektu biblioteki |
+| `zespol@projecthub.example` | `ProjectHubDemo-Guest!` | Osoba przypisana do zadania „Formularz zgłoszenia” |
 
-4. Dodaj przez formularz trzy projekty ze statusami Planowane, W realizacji
-   i Ukończono. Odśwież listę i sprawdź ich obecność.
-5. Zmień nazwę i status jednego projektu, sprawdź datę ostatniej zmiany,
-   a następnie usuń ten projekt.
-6. Sprawdź wymuszenie statusu bezpośrednio w bazie. Polecenie ma zakończyć się
-   błędem ograniczenia `projects_status_check`.
+### Wczytanie danych do lokalnego ProjectHub
 
-   ```bash
-   docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-   ```
+Uruchom ProjectHub zgodnie z sekcją [Szybki start](#szybki-start).
+Na lokalnej bazie przeznaczonej do prezentacji wykonaj poniższe polecenie
+raz, po zakończeniu migracji.
 
-   ```sql
-   INSERT INTO projects (title, status, code) VALUES ('Sprawdzenie statusu', 'invalid', 999999);
-   ```
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/demo/seed.sql
+```
+
+Otwórz [http://localhost:8080](http://localhost:8080). Zaloguj się jako członek
+zespołu, otwórz etap Realizacja i przenieś „Formularz zgłoszenia” do weryfikacji.
+W szczegółach zadania zaloguj czas, a następnie znajdź go na ekranie „Mój czas”.
+Porównaj dostęp do edycji projektu na koncie członka zespołu i kierownika.
+
+### Import pojedynczego pliku SQL
+
+[`database/demo/export.sql`](database/demo/export.sql) odtwarza schemat,
+historię migracji i dane demonstracyjne w pustej bazie PostgreSQL 17.
+Ten import zastępuje uruchomienie migracji i `seed.sql` dla tej bazy.
+
+```bash
+psql -v ON_ERROR_STOP=1 -d projecthub_demo -f database/demo/export.sql
+```
+
+Po dodaniu migracji odśwież eksport z katalogu repozytorium poleceniem
+`php database/demo/export.php > database/demo/export.sql`.
+
+## Testy
+
+Testy jednostkowe sprawdzają role, przypisania do zadań, walidację projektu,
+daty i tokeny CSRF. Działają z PHP 8.3 bez bazy i dodatkowych zależności.
+
+```bash
+php tests/run.php
+docker compose exec -T php php /app/tests/run.php
+```
+
+Test HTTP używa uruchomionej instancji z danymi demo. Sprawdza logowanie,
+odpowiedzi `401`, `403` i `422`, JSON panelu i Kanbana, wygaszenie cookie oraz
+przekierowanie do logowania po zakończeniu sesji. Zmienia kolumnę zadania
+i przywraca jej wartość przed wylogowaniem.
+
+```bash
+docker compose exec -T php php /app/tests/demo-http.php http://server
+```
 
 ## Struktura projektu
 
@@ -217,6 +386,11 @@ ProjectHub/
 │   ├── 15-link-time-entries-to-tasks.sql
 │   ├── 16-expand-task-planning.sql
 │   ├── 17-format-announcements.sql
+│   ├── 18-add-user-roles.sql
+│   ├── demo/
+│   │   ├── export.php
+│   │   ├── export.sql
+│   │   └── seed.sql
 │   └── migrate.php
 ├── docker/
 │   ├── db/
@@ -308,7 +482,13 @@ ProjectHub/
 │   ├── Database.php
 │   ├── PasswordResetMailer.php
 │   ├── TaskDetailsPage.php
+│   ├── WorkspaceAccess.php
 │   └── routes.php
+├── tests/
+│   ├── demo-http.php
+│   └── run.php
+├── .dockerignore
+├── .env.example
 ├── .gitignore
 ├── config.php
 ├── docker-compose.yaml

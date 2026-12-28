@@ -16,12 +16,12 @@ final class WorkspaceApiController extends AppController
 
     public function projects(): void
     {
-        $this->respond($this->projectData());
+        $this->respondJson($this->projectData());
     }
 
     public function tasks(): void
     {
-        $this->respond($this->taskData());
+        $this->respondJson($this->taskData());
     }
 
     public function searchProjects(): void
@@ -41,18 +41,11 @@ final class WorkspaceApiController extends AppController
         $query = $payload->query ?? null;
 
         if (!is_string($query) || trim($query) === '' || str_contains($query, "\0")) {
-            $this->respond(['error' => 'Podaj niepuste pole „query” w obiekcie JSON.'], 400);
+            $this->respondJson(['error' => 'Podaj niepuste pole „query” w obiekcie JSON.'], 400);
             return;
         }
 
-        $this->respond($getItems(trim($query)));
-    }
-
-    private function respond(array $data, int $status = 200): void
-    {
-        http_response_code($status);
-        header('Content-Type: application/json; charset=UTF-8');
-        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $this->respondJson($getItems(trim($query)));
     }
 
     private function projectData(?string $title = null): array

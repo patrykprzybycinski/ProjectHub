@@ -30,15 +30,19 @@ final class DashboardController extends AppController
     {
         $today = $this->today();
         $myWork = $this->tasks->assignedWorkSummary($_SESSION['user_id'], $today->format('Y-m-d'));
-        header('Content-Type: text/html; charset=UTF-8');
-        require dirname(__DIR__, 2) . '/public/views/partials/dashboard-my-work.html.php';
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/public/views/partials/dashboard-my-work.html.php';
+            $content = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $this->respondJson(['content' => $content, 'open' => $myWork['open'], 'dueToday' => $myWork['dueToday']]);
     }
 
     public function publishAnnouncement(): void
     {
-        if (!$this->validCsrf()) {
-            http_response_code(403);
-            $this->dashboard(editorOpen: true, error: 'Formularz wygasł. Spróbuj ponownie.');
+        if (!$this->requireCsrf(fn (string $message) => $this->dashboard(editorOpen: true, error: $message))) {
             return;
         }
 

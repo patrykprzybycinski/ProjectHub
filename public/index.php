@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/src/controllers/ProjectController.php';
 require_once dirname(__DIR__) . '/src/controllers/TaskController.php';
 require_once dirname(__DIR__) . '/src/controllers/WorkspaceApiController.php';
 require_once dirname(__DIR__) . '/src/controllers/DashboardController.php';
+require_once dirname(__DIR__) . '/src/controllers/GanttController.php';
 require_once dirname(__DIR__) . '/src/controllers/TimeEntryController.php';
 require_once dirname(__DIR__) . '/Routing.php';
 require_once dirname(__DIR__) . '/src/Database.php';
@@ -47,6 +48,7 @@ $controllerFactory = static function (string $class) use ($getDatabase, $getProj
         AuthController::class => new AuthController($getUserRepository, $getNotificationRepository),
         ProjectController::class => new ProjectController($getProjectRepository(), $getTaskRepository()),
         TaskController::class => new TaskController($getTaskRepository(), $getProjectRepository(), $getTaskDetails()),
+        GanttController::class => new GanttController($getProjectRepository(), $getTaskRepository()),
         DashboardController::class => new DashboardController(
             $getProjectRepository(),
             $getTaskRepository(),

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$files = glob(dirname(__DIR__) . '/[0-9]*-*.sql');
+$files = glob(dirname(__DIR__) . '/migrations/[0-9]*-*.sql');
 if ($files === false || $files === []) {
     throw new RuntimeException('Nie znaleziono migracji do eksportu.');
 }

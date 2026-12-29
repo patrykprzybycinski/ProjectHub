@@ -182,3 +182,165 @@
     background: var(--color-surface-muted);
     font-weight: 700;
 }
+
+.gantt-months,
+.gantt-ticks,
+.gantt-guides {
+    display: grid;
+    grid-template-columns: repeat(var(--gantt-columns), minmax(0, 1fr));
+}
+
+.gantt-months > span,
+.gantt-ticks > span {
+    min-width: 0;
+    padding: 0.42rem 0.45rem;
+    border-inline-end: 1px solid var(--color-border);
+    border-block-end: 1px solid var(--color-border);
+}
+
+.gantt-months > span {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: 0.84rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gantt-ticks > span {
+    display: flex;
+    min-height: 2.55rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--workspace-muted);
+    font-size: 0.83rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.gantt-ticks small {
+    line-height: 1.1;
+}
+
+.gantt-ticks > [data-current] {
+    background: var(--workspace-selection);
+    color: var(--color-text);
+}
+
+.gantt-ticks > [data-weekend]:not([data-current]),
+.gantt-guides > [data-weekend] {
+    background: color-mix(in srgb, var(--color-surface-muted) 50%, var(--color-surface));
+}
+
+.gantt-rows {
+    position: relative;
+}
+
+.gantt-guides {
+    position: absolute;
+    inset: 0 0 0 var(--gantt-name-width);
+    pointer-events: none;
+}
+
+.gantt-guides > span {
+    border-inline-end: 1px solid var(--color-border);
+}
+
+.gantt-today {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 0 var(--gantt-name-width);
+    pointer-events: none;
+}
+
+.gantt-today::after {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--gantt-today);
+    width: 2px;
+    background: var(--color-link);
+    content: "";
+}
+
+.gantt-row[data-kind="project"] > .gantt-label,
+.gantt-row[data-kind="stage"] > .gantt-label {
+    background: var(--color-surface-muted);
+}
+
+.gantt-row[data-kind="task"] > .gantt-label {
+    padding-inline-start: 2.25rem;
+}
+
+.gantt-row:focus-within > .gantt-label,
+.gantt-row:hover > .gantt-label {
+    background: var(--workspace-selection);
+}
+
+.gantt-row-copy > a:focus-visible {
+    outline-offset: -1px;
+}
+
+.gantt-row-copy {
+    display: grid;
+    min-width: 0;
+    gap: 0.1rem;
+}
+
+.gantt-row-copy > a,
+.gantt-row-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gantt-row-copy > a {
+    color: var(--color-text);
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.gantt-row-copy > a:hover {
+    text-decoration: underline;
+}
+
+.gantt-row-meta {
+    color: var(--workspace-muted);
+    font-size: 0.77rem;
+}
+
+.gantt-toggle {
+    display: grid;
+    width: 1.6rem;
+    height: 1.6rem;
+    flex: none;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--color-link);
+    cursor: pointer;
+}
+
+.gantt-toggle[hidden] {
+    display: none;
+}
+
+.gantt-toggle:hover {
+    background: var(--color-surface);
+}
+
+.gantt-toggle .workspace-glyph {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+.gantt-toggle[aria-expanded="true"] .workspace-glyph {
+    transform: rotate(90deg);
+}
+
+.gantt-track {
+    position: relative;
+    min-height: 3rem;
+    border-block-end: 1px solid var(--color-border);
+}

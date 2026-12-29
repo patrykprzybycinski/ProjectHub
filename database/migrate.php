@@ -29,9 +29,9 @@ try {
         )',
     );
     $applied = $database->query('SELECT version, checksum FROM schema_migrations')->fetchAll(PDO::FETCH_KEY_PAIR);
-    $files = glob(__DIR__ . '/[0-9]*-*.sql');
-    if ($files === false) {
-        throw new RuntimeException('Nie udało się odczytać katalogu migracji.');
+    $files = glob(__DIR__ . '/migrations/[0-9]*-*.sql');
+    if ($files === false || $files === []) {
+        throw new RuntimeException('Nie znaleziono plików w katalogu migracji.');
     }
     natsort($files);
 

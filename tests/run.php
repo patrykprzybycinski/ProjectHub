@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/controllers/AppController.php';
 require_once dirname(__DIR__) . '/src/models/Project.php';
 require_once dirname(__DIR__) . '/src/models/Task.php';
+require_once dirname(__DIR__) . '/src/GanttTimeline.php';
+require_once dirname(__DIR__) . '/src/GanttSchedule.php';
 
 final class ValidationProbe extends AppController
 {
@@ -25,7 +27,32 @@ $member = new WorkspaceAccess(3, WorkspaceAccess::USER);
 $unknownRole = new WorkspaceAccess(2, 'UNKNOWN');
 $task = new Task(1, 1, 'Projekt testowy', 'Zadanie testowe', 'active', null, 2, [3 => 'Członek zespołu']);
 $validation = new ValidationProbe();
+$timezone = new DateTimeZone('Europe/Warsaw');
+$date = static fn (string $day): DateTimeImmutable => new DateTimeImmutable($day, $timezone);
+$gantt = new GanttTimeline('day', $date('2027-03-29'));
+$months = new GanttTimeline('month', $date('2028-02-20'));
+$fullSchedule = (new GanttSchedule($timezone))->data(
+    new Project(12, 'Projekt testowy', null, 'active', startDate: '2027-03-18'),
+    [1 => ['name' => 'Realizacja', 'dueDate' => '2027-03-29']],
+    [
+        new Task(1, 12, null, 'Przygotowanie', 'done', $date('2027-03-23'), 1),
+        new Task(2, 12, null, 'Publikacja', 'active', null, 1),
+        new Task(3, 12, null, 'Zadanie bez etapu', 'active', null),
+    ],
+    'active',
+);
 $tests = [
+    'Gantt obejmuje datę zakończenia paska' => abs($gantt->plot($date('2027-03-29'), $date('2027-03-29'))['width'] - 100 / 28) < 0.0001,
+    'Gantt przycina zakres do widocznego okna' => $gantt->plot($date('2027-03-01'), $date('2027-03-28')) === null
+        && $gantt->plot($date('2027-03-01'), $date('2027-04-04'))['continuesBefore'],
+    'Gantt pokazuje pojedynczy termin jako znacznik' => $gantt->plot(null, $date('2027-04-01'))['shape'] === 'due',
+    'luty przestępny zajmuje jedną kolumnę' => abs($months->position($date('2028-03-01')) - 100 / 12) < 0.0001,
+    'Gantt zachowuje datę projektu i uzupełnia brakujący termin z etapu' => $fullSchedule['projectRow']['start'] == $date('2027-03-18')
+        && $fullSchedule['projectRow']['due'] == $date('2027-03-29'),
+    'filtr Gantta zachowuje postęp całego projektu i zadania bez etapu' => $fullSchedule['projectRow']['progress'] === 33
+        && $fullSchedule['totals']['undated'] === 2
+        && count($fullSchedule['groups'][1]['rows']) === 1
+        && $fullSchedule['groups'][0]['title'] === 'Bez etapu',
     'administrator zarządza cudzym projektem' => $admin->canManageProject(2),
     'administrator zarządza projektem bez kierownika' => $admin->canManageProject(null),
     'kierownik zarządza własnym projektem' => $manager->canManageProject(2),

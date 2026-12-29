@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 $routing->get('/projects', ProjectController::class, 'index');
+$routing->get('/gantt', GanttController::class, 'index');
 $routing->get('/projects/new', ProjectController::class, 'create');
 $routing->post('/projects', ProjectController::class, 'store');
 $routing->get('/projects/{id}', ProjectController::class, 'show');

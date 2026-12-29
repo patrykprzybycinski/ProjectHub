@@ -38,6 +38,9 @@
         <?php if ($workspaceSection === '/tasks'): ?>
             <script src="<?= $assetUrl('js/task-filters.js') ?>" defer></script>
         <?php endif; ?>
+        <?php if ($workspaceSection === '/gantt'): ?>
+            <link rel="stylesheet" href="<?= $assetUrl('css/workspace-gantt.css') ?>">
+        <?php endif; ?>
     <?php endif; ?>
     <?php foreach ($stylesheets ?? [] as $stylesheet): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars($stylesheet, ENT_QUOTES, 'UTF-8') ?>">
@@ -50,12 +53,13 @@
         $navigation = [
             '/dashboard' => ['Panel główny', 'grid'],
             '/projects' => ['Projekty', 'folder'],
+            '/gantt' => ['Gantt', 'gantt'],
             '/time' => ['Mój czas', 'clock'],
             '/tasks' => ['Moje zadania', 'check-circle'],
         ];
         $accountName = $_SESSION['user_display_label'] ?? null;
         $sectionLabel = $workspaceSection === '/settings' ? 'Ustawienia' : $navigation[$workspaceSection][0];
-        $sectionTitleTag = in_array($template, ['dashboard', 'projects', 'time', 'tasks', 'settings'], true)
+        $sectionTitleTag = in_array($template, ['dashboard', 'projects', 'gantt', 'time', 'tasks', 'settings'], true)
             ? 'h1'
             : 'span';
         ?>
@@ -88,7 +92,7 @@
         </aside>
         <div class="workspace-body">
             <header class="workspace-topbar">
-                <<?= $sectionTitleTag ?> class="workspace-topbar-title"><?= $sectionLabel ?></<?= $sectionTitleTag ?>>
+                <<?= $sectionTitleTag ?> class="workspace-topbar-title"<?= in_array($workspaceSection, ['/projects', '/time', '/gantt'], true) ? ' data-emphasized' : '' ?>><?= $sectionLabel ?></<?= $sectionTitleTag ?>>
                 <?php if (isset($_SESSION['user_id'])): ?>
                     <details class="workspace-account">
                         <summary class="workspace-action workspace-action--secondary">

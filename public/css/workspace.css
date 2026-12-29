@@ -368,6 +368,10 @@ html[data-theme="dark"] .workspace {
     font-weight: 650;
 }
 
+.workspace-topbar-title[data-emphasized] {
+    font-size: 1rem;
+}
+
 .workspace .theme-toggle {
     position: static;
     flex: none;

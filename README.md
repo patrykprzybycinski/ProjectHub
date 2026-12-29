@@ -20,6 +20,7 @@ Docker Compose.
 | Panel główny | Powitanie z liczbą otwartych zadań użytkownika, liczbą terminów na dziś i skrótami do zadań. Terminy zespołu, aktywne projekty i ogłoszenia z formatowaniem tekstu. |
 | Projekty | Klikalne karty z terminem, klientem, kierownikiem, etapami i postępem. Wyszukiwanie i łączenie filtrów statusu, priorytetu, terminu, klienta, kierownika oraz postępu. |
 | Zadania | Planowanie zadań na Kanbanie, przypisywanie kilku osób z zespołu i filtrowanie własnych zadań po projekcie. |
+| Gantt | Harmonogram projektu z rozwijanymi etapami, terminami i postępem zadań. Oś czasu można przeglądać w skali dni, tygodni lub miesięcy. |
 | Czas pracy | Logowanie czasu przy zadaniu, filtrowanie własnych wpisów po projekcie i miesiącu oraz podsumowania, edycja i usuwanie wpisów. |
 | Konto | Logowanie, rejestracja i odzyskiwanie dostępu. Profil w pasku bocznym prowadzi do ustawień z sekcjami Profil, Wygląd, Powiadomienia i Bezpieczeństwo. |
 | API JSON | Pobieranie i wyszukiwanie projektów oraz zadań z bazy. |
@@ -80,6 +81,7 @@ przekierowanie. Arkusze CSS oraz skrypty JS odpowiadają za interfejs.
 |---|---|
 | `GET /projects?q=biblioteka&status=active` | Lista z filtrem i wyszukiwaniem |
 | `GET /projects/{id}/stages/{stage}` | Kanban wybranego etapu |
+| `GET /gantt` | Oś czasu projektu z filtrami `project`, `status`, `scale` i `date` |
 | `POST /projects/{id}/stages/{stage}/tasks/{taskId}/move` | Zmiana kolumny. Przy `Accept: application/json` zwraca identyfikator zadania, zapisany status i komunikat |
 | `GET /dashboard/my-work` | JSON z liczbą zadań, terminami na dziś i fragmentem HTML odświeżanym na panelu |
 | `POST /tasks/{taskId}/time` | Zapis własnego czasu przez osobę przypisaną do zadania |
@@ -136,9 +138,9 @@ Każda migracja oraz jej wpis w historii są zapisywane w jednej transakcji.
 Błąd wycofuje bieżącą migrację i zatrzymuje uruchomienie zależnej usługi PHP.
 Blokada PostgreSQL chroni przed równoczesnym wykonaniem tych samych migracji.
 
-Dodawaj kolejne zmiany jako nowe pliki, np. `database/05-add-project-owner.sql`.
-Runner wykonuje je w kolejności numerów. Skrypty SQL korzystają z transakcji
-runnera. Umieszczaj w nich polecenia bez własnych `BEGIN` i `COMMIT`.
+Zmiany schematu dodawaj jako kolejne numerowane pliki w `database/migrations/`.
+Skrypt `database/migrate.php` wykonuje je w kolejności numerów i otwiera
+transakcję dla każdego pliku. Pomijaj własne polecenia `BEGIN` i `COMMIT`.
 Zachowuj wykonane pliki w repozytorium. Zmiana ich treści jest wykrywana
 przez sumy kontrolne. Przy przenoszeniu projektu pomiędzy systemami końce
 linii CRLF i LF są traktowane jednakowo.
@@ -291,6 +293,13 @@ pokazuje łączny zalogowany czas względem estymacji. Osoby przypisane do zadan
 mogą zapisywać czas w szczegółach, gdzie jest też historia wpisów zespołu.
 Edycja otwiera się nad szczegółami zadania, a historia pokazuje do dwóch wpisów
 przed przewinięciem pozostałych.
+
+W zakładce Gantt wybierz projekt i skalę osi czasu. Pasek zadania obejmuje datę
+rozpoczęcia i zakończenia. Sam termin pokazuje romb, a sam start kółko. Termin
+etapu również ma postać rombu. Gdy w projekcie brakuje daty, widok może uzupełnić
+ją z terminów zadań lub etapów. Zadania bez dat pozostają na liście. Nazwy i
+znaczniki otwierają istniejące widoki projektu, etapu lub zadania.
+
 „Mój czas” pokazuje własne wpisy wraz z zadaniem, projektem i etapem. Wybór
 miesiąca we wspólnym kalendarzu pokazuje sumę za ten okres z uwzględnieniem wybranego projektu. Wpisy sprzed
 tej zmiany nadal są dostępne. Potwierdzenia akcji pojawiają się u dołu ekranu.
@@ -369,24 +378,25 @@ docker compose exec -T php php /app/tests/demo-http.php http://server
 ```text
 ProjectHub/
 ├── database/
-│   ├── 01-create-projects.sql
-│   ├── 02-create-users.sql
-│   ├── 03-create-tasks.sql
-│   ├── 04-seed-example-projects-and-tasks.sql
-│   ├── 05-create-password-reset-tokens.sql
-│   ├── 06-add-project-stages-and-team.sql
-│   ├── 07-seed-kanban-tasks.sql
-│   ├── 08-create-time-entries.sql
-│   ├── 09-create-announcements.sql
-│   ├── 10-expand-project-planning.sql
-│   ├── 11-remove-demo-data.sql
-│   ├── 12-add-account-settings.sql
-│   ├── 13-allow-editable-project-codes.sql
-│   ├── 14-add-cancelled-project-status.sql
-│   ├── 15-link-time-entries-to-tasks.sql
-│   ├── 16-expand-task-planning.sql
-│   ├── 17-format-announcements.sql
-│   ├── 18-add-user-roles.sql
+│   ├── migrations/
+│   │   ├── 01-create-projects.sql
+│   │   ├── 02-create-users.sql
+│   │   ├── 03-create-tasks.sql
+│   │   ├── 04-seed-example-projects-and-tasks.sql
+│   │   ├── 05-create-password-reset-tokens.sql
+│   │   ├── 06-add-project-stages-and-team.sql
+│   │   ├── 07-seed-kanban-tasks.sql
+│   │   ├── 08-create-time-entries.sql
+│   │   ├── 09-create-announcements.sql
+│   │   ├── 10-expand-project-planning.sql
+│   │   ├── 11-remove-demo-data.sql
+│   │   ├── 12-add-account-settings.sql
+│   │   ├── 13-allow-editable-project-codes.sql
+│   │   ├── 14-add-cancelled-project-status.sql
+│   │   ├── 15-link-time-entries-to-tasks.sql
+│   │   ├── 16-expand-task-planning.sql
+│   │   ├── 17-format-announcements.sql
+│   │   └── 18-add-user-roles.sql
 │   ├── demo/
 │   │   ├── export.php
 │   │   ├── export.sql
@@ -403,6 +413,7 @@ ProjectHub/
 ├── public/
 │   ├── css/
 │   │   ├── style.css
+│   │   ├── workspace-gantt.css
 │   │   ├── workspace.css
 │   │   └── workspace-pickers.css
 │   ├── icons/
@@ -419,6 +430,7 @@ ProjectHub/
 │   │   ├── theme.js
 │   │   ├── workspace-account.js
 │   │   ├── workspace-editor.js
+│   │   ├── workspace-gantt.js
 │   │   ├── workspace-pickers.js
 │   │   ├── workspace-sidebar.js
 │   │   └── workspace-toast.js
@@ -428,6 +440,7 @@ ProjectHub/
 │   │   │   ├── dashboard-my-work.html.php
 │   │   │   ├── editor-actions.html.php
 │   │   │   ├── editor-header.html.php
+│   │   │   ├── gantt-row.html.php
 │   │   │   ├── project-editor.html.php
 │   │   │   ├── project-filter.html.php
 │   │   │   ├── task-editor.html.php
@@ -436,6 +449,7 @@ ProjectHub/
 │   │   ├── announcement-create.html.php
 │   │   ├── dashboard.html.php
 │   │   ├── forgot-password.html.php
+│   │   ├── gantt.html.php
 │   │   ├── layout.html.php
 │   │   ├── login.html.php
 │   │   ├── not-found.html.php
@@ -463,6 +477,7 @@ ProjectHub/
 │   │   ├── AuthController.php
 │   │   ├── DashboardController.php
 │   │   ├── DefaultController.php
+│   │   ├── GanttController.php
 │   │   ├── ProjectController.php
 │   │   ├── TaskController.php
 │   │   ├── TimeEntryController.php
@@ -480,6 +495,8 @@ ProjectHub/
 │   │   ├── TimeEntryRepository.php
 │   │   └── UserRepository.php
 │   ├── Database.php
+│   ├── GanttSchedule.php
+│   ├── GanttTimeline.php
 │   ├── PasswordResetMailer.php
 │   ├── TaskDetailsPage.php
 │   ├── WorkspaceAccess.php
@@ -498,7 +515,7 @@ ProjectHub/
 
 - `public/` zawiera punkt wejścia, style, skrypty i ikony. Szablony PHP są w `public/views/`, a wspólne fragmenty formularzy w `public/views/partials/`.
 - `src/` zawiera kontrolery, modele i repozytoria. `src/routes.php` definiuje trasy, a `Routing.php` dopasowuje żądania do kontrolerów.
-- `database/` zawiera migracje SQL i skrypt, który uruchamia je w kolejności.
+- `database/migrations/` zawiera numerowane migracje SQL, a `database/demo/` dane demonstracyjne i narzędzia eksportu. Migracje uruchamia `database/migrate.php`.
 - `docker/` zawiera obrazy usług i konfigurację Nginx. Serwisy łączy `docker-compose.yaml`.
 - Lokalny plik `.env` zawiera ustawienia usług. Git go ignoruje.
 
